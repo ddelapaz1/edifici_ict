@@ -1,34 +1,41 @@
 /* =====================================================================
-   XARXA INTERIOR COAXIAL (RTV i TBA): rutes encastades, registres de pas i comprovacions
+   XARXA INTERIOR D'USUARI (RTV, TBA, parells trenats i fibra): rutes encastades, registres de pas i comprovacions
    Coordenades de la disposició A de l'habitatge (x, z) i alçada y des del terra de la planta; els altres habitatges són
    simètrics: app.js hi aplica X(), Z() i yb() una sola vegada.
-   Recorregut de cada ramal (un tub de Ø20 mm per presa, del RTR al registre de presa):
-     fons del RTR → regata a la mitgera (puja) → franja alta → registre de pas 1 (rebedor) → envà x = −4,4, per sobre de
-     les portes → registre de pas 2 → envà de l'estància → baixada fins al registre de presa.
+   Recorregut de cada ramal (un tub de Ø20 mm per presa, del RTR al registre de presa), sempre per dins de paret:
+     lateral del RTR → extradossat del rebedor → puja per l'envà x = −4,4 → franja alta, per sobre de les portes →
+     registre de pas → envà de l'estància → baixada fins al registre de presa.
    Criteris (RD 346/2011, annex III, 5.9–5.13): Ø exterior ≥ 20 mm; un registre de pas cada 15 m com a màxim, a cada gir de
-   radi inferior a 120 mm i cada dues corbes de 90°; registre de pas de coaxial tipus C (mínim 100 × 160 × 40 mm).
+   radi inferior a 120 mm i cada dues corbes de 90°; registre de pas tipus C per a coaxial (mínim 100 × 160 × 40 mm) i
+   tipus B per a parells trenats i fibra (100 × 100 × 40 mm).
    ===================================================================== */
 'use strict';
 const CX={
   r:0.010, R:0.12,                       // tub de Ø20 mm; corbes de 120 mm: per radi no demanen registre
-  hs:[2.255,2.235,2.275],                // cota del tub més baix de la franja alta (preferència de disseny): es prova en aquest ordre
-  dh:0.04, dg:0.12,                      // separació entre els dos tubs d'un registre i entre registres
-  ym:1.215, z0:-4.70, zw:-4.87,          // boques al fons del RTR (cota i z) i eix de la regata a la mitgera
-  xp:-4.385,                             // eix dels tubs a l'envà x = −4,4
-  rec:0.08,                              // les caixes de presa coaxials s'encasten 8 cm respecte de PPOS (cara arran de l'envà)
+  x0:-3.66,                              // boques dins del RTR (la cara lateral és a x = −3,7)
+  xN:-4.385, xF:-4.42,                   // els dos plans de tubs dins de l'envà x = −4,4 (N: cap al rebedor; F: cap a la cuina)
+  zs:[-4.645,-4.617,-4.589,-4.561,-4.533,-4.505],   // files de tubs dins de l'extradossat, del fons cap a la cara vista
+  rec:0.08,                              // les caixes de presa s'encasten 8 cm respecte de PPOS (cara arran de l'envà)
   lim:{Lmax:15, Rmin:0.12, corbes:2, dmin:0.020}
 };
-/* ramals, d'esquerra a dreta al RTR (mateix ordre que les sortides dels PAU) i de baix a dalt a la franja alta: amb aquest
-   ordre cap tub en creua un altre. xm: boca al RTR; zt: eix a l'envà de la presa; low: baixa per l'envà x = −4,4 i entra a la
-   caixa pel costat (la presa és massa a prop de la cantonada per fer-hi dues corbes de 120 mm). */
+/* extradossat del rebedor: engruixeix la mitgera fins a la cara del RTR (z = −4,45), que així queda encastat */
+const XTR={x0:-4.35, x1:-2.2, z0:-4.75, z1:-4.45, t:0.03, rtr:[-3.7,-2.7,1.1,1.9], conf:[-2.6,-2.3,0.2,0.5]};
+/* ramals. p: pla de l'envà x = −4,4; s: fila (CX.zs); ym: boca al RTR; h: cota a la franja alta; zt: eix a l'envà de la presa;
+   low: baixa per l'envà x = −4,4 i entra a la caixa pel costat (la presa és massa a prop de la cantonada per fer-hi dues corbes).
+   Perquè no es creuin: dins de cada pla, com més al fons és la fila, més alta és la franja; a la mateixa fila, la boca del pla
+   F és per sota de la del pla N; a cada envà, el tub que va més lluny passa per sobre dels que baixen abans. */
 const CXR=[
-  {k:'rtv_cuina', xm:-3.58, zt:-1.815}, {k:'rtv_sala', xm:-3.54, zt:-1.785},
-  {k:'rtv_d2',    xm:-3.50, zt:-2.185}, {k:'rtv_d1',   xm:-3.46, zt:1.615, low:true},
-  {k:'tba_sala',  xm:-3.33, zt:-1.785}, {k:'tba_d1',   xm:-3.29, zt:1.615}
+  {k:'rtv_cuina', p:'N', s:2, ym:1.27,  h:2.43, zt:-1.815}, {k:'rtv_sala', p:'N', s:1, ym:1.24,  h:2.47, zt:-1.785},
+  {k:'rtv_d2',    p:'F', s:2, ym:1.21,  h:2.51, zt:-2.185}, {k:'rtv_d1',   p:'F', s:1, ym:1.18,  h:2.55, zt:1.615, low:true},
+  {k:'tba_sala',  p:'N', s:0, ym:1.165, h:2.63, zt:-1.785}, {k:'tba_d1',   p:'F', s:0, ym:1.135, h:2.67, zt:1.615},
+  {k:'dat_cuina', p:'N', s:3, ym:1.232, h:2.27, zt:-1.815}, {k:'dat_d2',   p:'F', s:3, ym:1.155, h:2.35, zt:-2.215},
+  {k:'dat_sala',  p:'N', s:4, ym:1.232, h:2.23, zt:-1.785}, {k:'fo_sala',  p:'N', s:5, ym:1.232, h:2.19, zt:-1.785},
+  {k:'dat_d1',    p:'F', s:5, ym:1.155, h:2.31, zt:1.585}
 ];
-/* registres de pas: tres caixes de 160 × 120 mm apilades (una per parella de tubs, sense barrejar RTV i TBA). a0–a1: tram
-   al llarg de la paret; n0–n1: fondària (n1 = cara vista, al rebedor). El primer és més fondo perquè la regata ho és. */
-const CXP=[{id:1, axis:'x', a0:-4.10, a1:-3.94, n0:-4.89, n1:-4.75}, {id:2, axis:'z', a0:-2.76, a1:-2.60, n0:-4.41, n1:-4.35}];
+/* registres de pas: tres caixes encastades a l'envà x = −4,4, una sobre l'altra i amb la tapa al rebedor, sense barrejar parells
+   i fibra, RTV i TBA. a0–a1: tram al llarg de la paret (z); n0–n1: fondària (x; n1 = cara vista); y0–y1: alçada */
+const CXG={a0:-2.76, a1:-2.60, n0:-4.445, n1:-4.35};
+const CXP=[{el:'rpas', y0:2.17, y1:2.37}, {el:'rpc1', y0:2.41, y1:2.57}, {el:'rpc2', y0:2.60, y1:2.70}];
 const CXDIN=0.018;                       // tram de tub que entra dins de cada registre de pas
 
 /* envans interiors: [eix, inici, final, centre, portes [inici, final]]; gruix 10 cm, alçada 2,8 m, pas de porta 2,1 m */
@@ -40,24 +47,19 @@ const ENVANS={t:0.05, H:2.8, cut:1.1, door:2.1, W:[
   ['x',-7.75,-6.0,3.2,[]],
   ['z',3.2,4.75,-6.0,[[3.4,4.1]]]
 ]};
-/* volums massissos on pot anar un tub: mitgera, RTR i envans amb llindes */
+/* volums massissos on pot anar un tub: mitgera, extradossat i envans amb llindes */
 function cxSolids(){
-  const S=[[-7.75,-2.2,0,ENVANS.H,-5,-4.75],[-3.7,-2.7,1.1,1.9,-4.75,-4.45]], t=ENVANS.t;
+  const S=[[-7.75,-2.2,0,ENVANS.H,-5,-4.75],[-4.4,XTR.x1,0,ENVANS.H,XTR.z0,XTR.z1]], t=ENVANS.t;
   const add=(ax,a,b,c,y0,y1)=>{ if(b-a>1e-6) S.push(ax==='x'?[a,b,y0,y1,c-t,c+t]:[c-t,c+t,y0,y1,a,b]); };
   for(const [ax,a0,a1,c,ds] of ENVANS.W){ let a=a0; for(const [p,q] of ds){ add(ax,a,p,c,0,ENVANS.H); add(ax,p,q,c,ENVANS.door,ENVANS.H); a=q; } add(ax,a,a1,c,0,ENVANS.H); }
   return S;
 }
-const cxLane=(i,h0)=>h0+Math.floor(i/2)*CX.dg+(i%2)*CX.dh;
-const cxRegY=(j,h0)=>h0+CX.dh/2+j*CX.dg;                                           // centre de la caixa j (0–2) de cada registre
-/* ramal i a la cota h0: vèrtexs del camí (corbes de radi CX.R), talls als registres de pas i final */
-function cxRoute(i, h0){
-  const c=CXR[i], q=PPOS[c.k], h=cxLane(i,h0), yb0=0.35, e=RPW/2-0.008;   // el tub entra 8 mm dins de la caixa de presa
-  const pts=[[c.xm,CX.ym,CX.z0],[c.xm,CX.ym,CX.zw],[c.xm,h,CX.zw],[CX.xp,h,CX.zw],[CX.xp,h,c.zt]];
-  if(c.low) pts.push([CX.xp,yb0,c.zt],[q.x-e,yb0,c.zt]); else pts.push([q.x,h,c.zt],[q.x,yb0+e,c.zt]);
-  const [A,B]=CXP, segs=[
-    [...pts.slice(0,3),[A.a1-CXDIN,h,CX.zw]],
-    [[A.a0+CXDIN,h,CX.zw],pts[3],[CX.xp,h,B.a0+CXDIN]],
-    [[CX.xp,h,B.a1-CXDIN],...pts.slice(4)]];
+/* ramal i: vèrtexs del camí (corbes de radi CX.R), talls al registre de pas i final */
+function cxRoute(i){
+  const c=CXR[i], q=PPOS[c.k], h=c.h, xp=c.p==='N'?CX.xN:CX.xF, z=CX.zs[c.s], yb0=0.35, e=RPW/2-0.008;   // el tub entra 8 mm dins de la caixa de presa
+  const pts=[[CX.x0,c.ym,z],[xp,c.ym,z],[xp,h,z],[xp,h,c.zt]];
+  if(c.low) pts.push([xp,yb0,c.zt],[q.x-e,yb0,c.zt]); else pts.push([q.x,h,c.zt],[q.x,yb0+e,c.zt]);
+  const segs=[[...pts.slice(0,3),[xp,h,CXG.a0+CXDIN]], [[xp,h,CXG.a1-CXDIN],...pts.slice(3)]];
   return {k:c.k, i, h, pts, segs, plate:[q.x,yb0,q.z-q.dir*CX.rec+q.dir*BATZ]};
 }
 /* incompliments d'un tram sense registres: L (m) i girs [{deg, R}] */
@@ -80,9 +82,9 @@ function cxSegDist(p1,q1,p2,q2){
   if(t<0){ t=0; s=cl(-c/a); } else if(t>1){ t=1; s=cl((b-c)/a); }
   return p1.clone().addScaledVector(d1,s).distanceTo(p2.clone().addScaledVector(d2,t));
 }
-/* comprova els sis ramals d'una cota h0: normes, contenció del volum exterior als envans i separació entre tubs */
-function cxCheck(h0){
-  const S=cxSolids(), R=CXR.map((_,i)=>cxRoute(i,h0)), out=R.map(()=>[]), T=[];
+/* comprova tots els ramals: normes, contenció del volum exterior als envans i separació entre tubs */
+function cxCheck(){
+  const S=cxSolids(), R=CXR.map((_,i)=>cxRoute(i)), out=R.map(()=>[]), T=[];
   const inside=p=>S.some(b=>p.x>=b[0]-1e-6&&p.x<=b[1]+1e-6&&p.y>=b[2]-1e-6&&p.y<=b[3]+1e-6&&p.z>=b[4]-1e-6&&p.z<=b[5]+1e-6);
   R.forEach((rt,i)=>{
     rt.len=[]; T[i]=[];
@@ -100,47 +102,44 @@ function cxCheck(h0){
     let d=Infinity; for(const p of T[i]) for(const q of T[j]) for(let a=1;a<p.length;a++) for(let b=1;b<q.length;b++) d=Math.min(d,cxSegDist(p[a-1],p[a],q[b-1],q[b]));
     if(d<CX.lim.dmin-1e-6) out[j].push(`se solapa amb el tub de ${R[i].k} (${(d*1000).toFixed(1)} mm entre eixos)`);
   }
-  return {h0, routes:R, issues:out};
+  return {routes:R, issues:out};
 }
-/* primera cota vàlida. Un ramal amb incidències a totes les cotes no es dibuixa (buildCoax) i queda a CXPLAN.issues */
+/* un ramal amb incidències no es dibuixa i queda a CXPLAN.issues */
 let CXPLAN=null;
 function cxPlan(){
   if(CXPLAN) return CXPLAN;
-  let best=null; const n=c=>c.issues.filter(a=>a.length).length;
-  for(const h of CX.hs){ const c=cxCheck(h); if(!best||n(c)<n(best)) best=c; if(!n(c)) break; }
-  best.issues.forEach((a,i)=>{ if(a.length) console.warn(`Ramal coaxial ${CXR[i].k}: ${a.join('; ')}`); });
-  return CXPLAN=best;
+  CXPLAN=cxCheck();
+  CXPLAN.issues.forEach((a,i)=>{ if(a.length) console.warn(`Ramal interior ${CXR[i].k}: ${a.join('; ')}`); });
+  return CXPLAN;
 }
 
 /* ---------- geometria ---------- */
-/* registres de pas de l'habitatge u: caixes encastades i tapes (una frontissa per a les tres) */
+/* registres de pas de l'habitatge u: caixes encastades, cadascuna amb la seva tapa */
 function buildCoaxRegs(u){
-  const {h0}=cxPlan(), y=yb(u.f), X=x=>mx(u,x), Z=z=>mz(u,z), t=0.003, H=CX.dg, col=0x8D9AA8;
+  const y=yb(u.f), X=x=>mx(u,x), Z=z=>mz(u,z), t=0.003, col=0x8D9AA8, {a0,a1,n0,n1}=CXG, W=a1-a0, D=n1-n0, am=(a0+a1)/2, nm=(n0+n1)/2;
   for(const g of CXP){
-    const el=`rpc${g.id}_${u.id}`, parts=[], am=(g.a0+g.a1)/2, W=g.a1-g.a0, D=g.n1-g.n0, nm=(g.n0+g.n1)/2;
-    const at=(a,yy,n)=>g.axis==='x'?V(X(a),yy,Z(n)):V(X(n),yy,Z(a)), bx=(w,h,d)=>g.axis==='x'?new THREE.BoxGeometry(w,h,d):new THREE.BoxGeometry(d,h,w);
-    const add=(w,h,d,a,yy,n)=>{ const c=at(a,yy,n); parts.push([bx(w,h,d),new THREE.Matrix4().makeTranslation(c.x,c.y,c.z),col]); };
-    for(let j=0;j<3;j++){
-      const yc=y+cxRegY(j,h0), lc=at(am,yc,g.n1+0.0125);
-      add(W,H,t,am,yc,g.n0+t/2); for(const s of [-1,1]){ add(t,H,D,am+s*(W-t)/2,yc,nm); add(W,t,D,am,yc+s*(H-t)/2,nm); }
-      const lid=ictMesh(bx(W+0.012,H-0.004,0.005),0xE4E7EA,el,{lidOf:el}); lid.position.copy(lc); G.pick.push(lid);
-    }
-    G.pick.push(ictMesh(mergeParts(parts),0xFFFFFF,el,{std:{roughness:0.6,metalness:0,vertexColors:true}}));
+    const el=`${g.el}_${u.id}`, H=g.y1-g.y0, yc=y+(g.y0+g.y1)/2, parts=[];
+    const add=(w,h,d,a,yy,n)=>parts.push([new THREE.BoxGeometry(d,h,w),new THREE.Matrix4().makeTranslation(X(n),yy,Z(a)),col]);
+    add(W,H,t,am,yc,n0+t/2); for(const s of [-1,1]){ add(t,H,D,am+s*(W-t)/2,yc,nm); add(W,t,D,am,yc+s*(H-t)/2,nm); }
+    const lid=ictMesh(new THREE.BoxGeometry(0.005,H+0.012,W+0.012),0xE4E7EA,el,{lidOf:el}); lid.position.set(X(n1+0.0125),yc,Z(am));
+    G.pick.push(lid,ictMesh(mergeParts(parts),0xFFFFFF,el,{std:{roughness:0.6,metalness:0,vertexColors:true}}));
   }
 }
-/* tub i cable d'un ramal, tots dos a partir del mateix camí. tail: final del connector F del PAU (escena); la resta del
-   recorregut dins del RTR és en un pla propi (zf), per davant dels PAU i per darrere de la xarxa de dades i de la fibra */
-function buildCoaxBranch(u, k, tail, from, T){
-  const plan=cxPlan(), i=CXR.findIndex(c=>c.k===k); if(plan.issues[i].length) return;
-  const rt=plan.routes[i], y=yb(u.f), X=x=>mx(u,x), Z=z=>mz(u,z), w=p=>[X(p[0]),y+p[1],Z(p[2])], U=u.id, br=`${k}_${U}`, zf=Z(-4.628), xm=X(CXR[i].xm);
-  const segs=rt.segs.map(s=>s.map(w));
-  const m=ictMesh(mergeParts(segs.map(s=>[tubeGeo(P(s),CX.r,12,undefined,CX.R),new THREE.Matrix4()])),0x9AA3AD,`ci_${U}`,{canal:true, opacity:0.32, svc:T.svc, branch:br});
+/* tub d'un ramal (dos trams, tallats al registre de pas). Retorna la ruta, o null si no compleix */
+function buildBranchTube(u, k, T){
+  const plan=cxPlan(), i=CXR.findIndex(c=>c.k===k); if(plan.issues[i].length) return null;
+  const rt=plan.routes[i], y=yb(u.f), w=p=>[mx(u,p[0]),y+p[1],mz(u,p[2])], el=`ci_${u.id}`, br=`${k}_${u.id}`, segs=rt.segs.map(s=>s.map(w));
+  const m=ictMesh(mergeParts(segs.map(s=>[tubeGeo(P(s),CX.r,12,undefined,CX.R),new THREE.Matrix4()])),0x9AA3AD,el,{canal:true, opacity:0.32, svc:T.svc, branch:br});
   m.renderOrder=2; G.pick.push(m);
-  segs.forEach((s,n)=>{ (G.tubes ||= []).push({el:`ci_${U}`, pts:P(s), r:CX.r, R:CX.R, branch:br, tram:n+1}); tubeMouths(`ci_${U}`,P(s),CX.r,{mouth:2, svc:T.svc}); });
-  /* cable: RTR (radi del RG-6) + camí del tub (radi CX.R) + gir cap a la part posterior de la BAT (radi del RG-6) */
-  const D=CBL.rg6, [tx,ty,tz]=tail, tba=k.startsWith('tba');
-  const head=tba ? [tail,[tx,y+1.29,tz],[xm,y+1.29,zf],[xm,y+CX.ym,zf],w(rt.pts[0])]
-                 : [tail,[tx,y+1.50,tz],[tx,y+1.50,zf],[tx,y+1.43,zf],[xm,y+1.29,zf],[xm,y+CX.ym,zf],w(rt.pts[0])];
+  segs.forEach((s,n)=>{ (G.tubes ||= []).push({el, pts:P(s), r:CX.r, R:CX.R, branch:br, tram:n+1}); tubeMouths(el,P(s),CX.r,{mouth:2, svc:T.svc}); });
+  return Object.assign({w}, rt);
+}
+/* tub i cable d'un ramal coaxial, tots dos a partir del mateix camí. tail: final del connector F del PAU (escena); dins del
+   RTR el cable avança fins a la fila del seu tub, hi baixa i surt pel lateral (el de més a l'esquerra, per la boca més alta) */
+function buildCoaxBranch(u, k, tail, from, T){
+  const rt=buildBranchTube(u,k,T); if(!rt) return;
+  const w=rt.w, y=yb(u.f), U=u.id, br=`${k}_${U}`, D=CBL.rg6, [tx,ty,tz]=tail, m0=w(rt.pts[0]), ya=y+(k.startsWith('tba')?1.29:1.50);
+  const head=[tail,[tx,ya,tz],[tx,ya,m0[2]],[tx,m0[1],m0[2]],m0];
   const end=rt.pts[rt.pts.length-1], c=[rt.plate[0],rt.plate[1],end[2]], key=`xi_${br}`, tag={key,rb:D.rb};
   const Sm=joinSamples([pathSamples(polyCurve(P(head),0,D.rb,tag)),pathSamples(polyCurve(P(rt.pts.map(w)),0,CX.R,tag)),pathSamples(polyCurve(P([end,c,rt.plate].map(w)),0,D.rb,tag))]);
   cableFromSamples(key,`${T.net}_${U}`,Sm,D.d/2,{radial:8, tram:'int', tech:T.tech, svc:T.svc, from, to:`bat_${br}`, via:`ci_${U}`, branch:br,
@@ -152,12 +151,14 @@ function joinSamples(list){
   for(const S of list){ for(let i=P.length?1:0;i<S.P.length;i++){ P.push(S.P[i]); T.push(S.T[i]); L.push(s0+S.L[i]); } s0=L[L.length-1]; }
   return {P,T,L};
 }
-/* informe per habitatge (consola: __ICT.coaxReport()): cable de l'escena, tub, registres i incidències */
+/* informe per habitatge (consola: __ICT.coaxReport()): cables de l'escena, tub, registres i incidències */
 function coaxReport(){
   const plan=cxPlan(), out=[];
-  for(const u of UNITS) CXR.forEach((c,i)=>{ const br=`${c.k}_${u.id}`, g=G.cables[`xi_${br}`], tb=(G.tubes||[]).filter(t=>t.branch===br);
-    const inc=plan.issues[i].slice(); if(!g) inc.push('sense cable'); else { if(g.to!==`bat_${br}`) inc.push('destinació incorrecta'); if(EL[g.to].unit!==u.id||EL[g.from].unit!==u.id) inc.push('acaba en un altre habitatge'); }
-    if(tb.length!==CXP.length+1) inc.push(`${tb.length} trams de tub`);
-    out.push({unit:u.id, svc:c.k.slice(0,3), room:c.k.slice(4), cable:g?+g.sm.L[g.sm.L.length-1].toFixed(2):null, tub:+plan.routes[i].len.reduce((a,b)=>a+b,0).toFixed(2), trams:plan.routes[i].len.map(v=>+v.toFixed(2)), regs:CXP.length, inc}); });
+  for(const u of UNITS) CXR.forEach((c,i)=>{ const br=`${c.k}_${u.id}`, dbl=PRESES.find(p=>p.k===c.k).dbl, tb=(G.tubes||[]).filter(t=>t.branch===br), inc=plan.issues[i].slice(), L=[];
+    for(const ab of dbl?['a','b']:['']){ const g=G.cables[`xi_${c.k}${ab}_${u.id}`]; if(!g){ inc.push('sense cable'); continue; }
+      L.push(+g.sm.L[g.sm.L.length-1].toFixed(2));
+      if(g.to!==`bat_${br}`) inc.push('destinació incorrecta'); if(EL[g.to].unit!==u.id||EL[g.from].unit!==u.id) inc.push('acaba en un altre habitatge'); }
+    if(tb.length!==2) inc.push(`${tb.length} trams de tub`);
+    out.push({unit:u.id, svc:c.k.split('_')[0], room:c.k.split('_')[1], cable:L, trams:plan.routes[i].len.map(v=>+v.toFixed(2)), regs:1, inc}); });
   return out;
 }

@@ -18,7 +18,7 @@ Página web estática publicada con GitHub Pages en <https://ddelapaz1.github.io
 | `css/ict.css` | Estilos de la interfaz (compartidos) | **Sí** |
 | `js/dades.js` | Datos: `UNITS`, `SERVICES`, `TRAMS`, `TECHS`, registro `EL`, `CONCEPTS`, `QUIZ`, `SIMPLIFICATIONS` | **Sí** |
 | `js/app.js` | Aplicación: geometría, interfaz, visibilidad, selección, etiquetas y arranque (`init()`) | **Sí** |
-| `js/coaxial.js` | Red interior coaxial (RTV y TBA): rutas empotradas, registros de paso, tabiques (`ENVANS`) y comprobador | **Sí** |
+| `js/coaxial.js` | Red interior de usuario de todos los servicios: rutas empotradas, registros de paso, tabiques (`ENVANS`), trasdosado del RTR (`XTR`) y comprobador | **Sí** |
 | `js/flight.js` | Vol lliure: cámara, límites, teclado, ratón, mando y punto de mira | **Sí** |
 | `js/grafics.js` | Motor gráfico: niveles de calidad, sombreadores, cielo y sol, sombras, posprocesado (AO, resplandor, mapa de tonos) y señal animada | **Sí** |
 | `js/entorn.js` | Entorno: terreno, árboles, bosque, hierba, farolas y cuadrícula de estudio del modo «Només ICT» | **Sí** |
@@ -131,7 +131,7 @@ Bloque «RENDIMENT» antes de `loop()` en `js/app.js`:
 | CTO de fibra del RITI | `CTO_FO`, `ctoBox()`, `buildRITIFibre()` |
 | Repartidores Krone (STDP) | `KR`, `kroneModule()`, `kroneColumn()`, `buildRITIPairs()` |
 | Viviendas y RTR (PAU, roseta, multiplexor) | `buildUnit()`, `buildInterior()`, `MUX`, `rj45()` |
-| Coaxial interior (tubos, cables y registros de paso `rpc1_*`, `rpc2_*`) | `CXR`, `cxRoute()`, `cxCheck()`, `buildCoaxBranch()`, `buildCoaxRegs()` (`js/coaxial.js`); mediera y tabiques: `partyWall()`, `buildPartitions()` |
+| Red interior (tubos, cables y registros de paso `rpas_*` datos y fibra, `rpc1_*` RTV, `rpc2_*` TBA) | `CXR`, `cxRoute()`, `cxCheck()`, `buildBranchTube()`, `buildCoaxBranch()`, `buildCoaxRegs()` (`js/coaxial.js`); cables de datos y fibra en `buildInterior()`; mediera y tabiques: `partyWall()`, `buildPartitions()` |
 | RITS (recinto, entrada, cabecera) | `buildRITSRoom()`, `buildRITSEntry()`, `buildCapVariant(v)` (variante `'A'` central programable / `'B'` monocanales T12), `buildMix740710()` |
 | Derivadores de RTV (registros secundarios) | `TAPF` (pérdida por planta, en el bloque de datos), `DER`, `DPX`, `DERPORT`, bucle de registros secundarios en `buildICT()` |
 | Mánega de 50 pares y sangrado | `PT50`, `buildPairRiser()`, `pairWindow()`, `PAIRC` |
@@ -157,12 +157,15 @@ Bloque «RENDIMENT» antes de `loop()` en `js/app.js`:
   acceso a cada vivienda (3 × Ø25, `csPath()`). Desplazamiento de los cables en los tubos: `cscV()` (tramo comunitario) y
   `cscW()` (acceso), elegidos para que no se crucen en el registro secundario ni en el de pas.
   Mánega de 50 pares: `buildPairRiser()` y `pairWindow()` (sangrado). RTR: capas `LAY` en `buildInterior()`.
-- Coaxial interior (`js/coaxial.js`): un tubo Ø20 por toma, empotrado, con curvas de 120 mm. Fondo del RTR → roza en la mediera
-  → franja alta (`CX.hs`) → registro `rpc1` → tabique x = −4,4 sobre las puertas → registro `rpc2` → bajada a la toma. Tubo y
-  cable salen del mismo camino (`cxRoute`, disposición A). `cxPlan()` prueba las cotas de `CX.hs` y un ramal que incumpla
-  (15 m, dos curvas de 90°, radio < 120 mm, salirse de la pared o solaparse) no se dibuja y avisa en la consola. Si cambias
-  tabiques, puertas (`ENVANS`) o tomas (`PPOS`), mira `__ICT.cxPlan().issues` y `__ICT.coaxReport()`. Los tubos de datos y
-  fibra siguen siendo esquemáticos (a ras de suelo, `buildInterior()`).
+- Red interior (`js/coaxial.js`): un tubo Ø20 por toma, **siempre empotrado** (todos los servicios), con curvas de 120 mm. Lateral del
+  RTR → trasdosado del recibidor (`XTR`) → sube por el tabique x = −4,4 → franja alta (2,19–2,67 m), sobre las puertas → registro de
+  paso (`CXP`, uno por servicio: `rpas`, `rpc1`, `rpc2`) → bajada a la toma. Tubo y cable salen del mismo camino (`cxRoute`,
+  disposición A). Los tubos no se cruzan porque `CXR` ordena planos (`p`), filas (`s`) y cotas (`h`): lee su comentario antes de
+  cambiarlos. Un ramal que incumpla (15 m, dos curvas de 90°, radio < 120 mm, salirse de la pared o solaparse) no se dibuja y avisa en
+  la consola. Si cambias tabiques, puertas (`ENVANS`) o tomas (`PPOS`), mira `__ICT.cxPlan().issues` y `__ICT.coaxReport()`.
+- **RS y RTR empotrados**: la tapa queda a ras de pared. RTR: trasdosado `XTR` (`buildPartitions()`). RS del edificio: cierre del patinillo
+  (`BLD.pat.zf`) con dintel sobre el distribuidor para la canalización secundaria y el registro de paso (`buildResidentialFloor()`). RS de las
+  casas: trasdosado del muro delantero (`buildBasementC()`). Son translúcidos en la parte alta para ver los tubos.
 - Tras tocar recorridos, comprueba `__ICT.BEND` y que no haya interpenetraciones (muestras en `G.cables[k].sm`, radio
   en `G.cables[k].r`).
 

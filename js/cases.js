@@ -124,6 +124,12 @@ function buildBasementC(){
   aBoxB(B.x0,x1,y-0.2,y,B.z0,B.z1,AM.park,{floor:f, slab:true});                                // llosa de terra
   /* murs perimetrals (el de la dreta només sense el tall); a l'esquerra, porta cap al replà de la rampa */
   aBoxB(B.x0,x1,y,0,-0.2,B.z1,AM.concrete,o);                                                    // davant (sota les façanes)
+  /* extradossat del mur de davant: els registres secundaris (cara a z = −0,35) i els tubs principals hi van encastats; translúcid
+     a partir de la base dels registres */
+  { const xa=RSX[1]-0.6, xb=24.4, zf=-0.2-RSD.d, yc=RSD.y-RSD.h/2, g=Object.assign({exact:true},o), gg=Object.assign({noColl:true},g);
+    aBoxB(xa,xb,y,yc,zf,-0.2,AM.concrete,g);
+    wallOps(WB,'x',xa,xb,zf,zf+0.03,yc,-0.2,[1,2].map(i=>[RSX[i]-RSD.w/2,RSX[i]+RSD.w/2,0,-0.2-yc]),AM.ghost,gg);
+    aBoxB(xa,xa+0.03,yc,-0.2,zf+0.03,-0.2,AM.ghost,gg); }
   aBoxB(B.x0,x1,y,-0.32,B.z0,B.z0+0.3,AM.concrete,o);                                            // fons
   aBoxB(B.x0,B.x0+0.3,y,-0.2,-12.4,-0.2,AM.concrete,o); aBoxB(B.x0,B.x0+0.3,y+2.3,-0.32,B.z0+0.3,-12.4,AM.concrete,o);
   aBoxB(x1-0.3,x1,y,-0.2,B.z0,B.z1,AM.concrete,{floor:f, cut:false});
@@ -144,7 +150,7 @@ function buildBasementC(){
   for(let x=-19; x<26; x+=2.4) aBoxB(x,x+1.2,y,y+0.012,-8.25,-8.15,AM.line,o);                  // línia del passadís
   const cars=[[-18.4,'F','a4',AM.car1],[-13.6,'F','tesla',AM.car3],[-8.6,'F','corolla',AM.car2],[-3.8,'F','rav4',AM.car5],[1.4,'F','a4',AM.car4],[13.8,'F','rav4',AM.car6],
     [21.4,'F','tesla',AM.car2],[-6.2,'B','corolla',AM.car6],[3.8,'B','tesla',AM.car4],[11.4,'B','rav4',AM.car1],[16.2,'B','corolla',AM.car3],[23.8,'B','a4',AM.car5]];
-  for(const [x,r,t,m] of cars) carModel(x,y,r==='F' ? (PARK.rowF[0]+PARK.rowF[1])/2+0.1 : (PARK.rowB[0]+PARK.rowB[1])/2-0.1, r==='F'?'+z':'-z', t, m, o);
+  for(const [x,r,t,m] of cars) carModel(x,y,r==='F' ? (PARK.rowF[0]+PARK.rowF[1])/2-0.1 : (PARK.rowB[0]+PARK.rowB[1])/2-0.1, r==='F'?'+z':'-z', t, m, o);
   /* llums del sostre (pantalles estanques), rètols i extintors */
   for(let x=-17; x<26; x+=5) for(const z of [-8.2,-2.6,-13.7]) if(!(x>20 && z>-3)) { aBoxB(x-0.6,x+0.6,-0.42,-0.36,z-0.08,z+0.08,AM.neon,o); aBoxB(x-0.62,x+0.62,-0.36,-0.32,z-0.09,z+0.09,AM.frame,o); }
   textPlane(['APARCAMENT COMUNITARI','planta -1'],2.2,0.5,V(5,y+2.25,B.z0+0.31),V(0,0,1),{bg:'#1F3A5F',fg:'#FFFFFF',flags:{floor:f}});

@@ -139,7 +139,7 @@ for (const i of [1,2]) {
   const cs=RSCASES[i], first=i===2, d=TAPCASES[i], us=UNITS.filter(u=>RSOF(u)===i);
   def({id:`rs_${i}`, fam:'recinte', layer:'registres', svc:'all', floor:-1, zone:'comuna', rs:true, rsTag:`cases ${cs}`, container:true, lid:true, main:i===1,
    name:`Registre secundari ${i} (cases ${cs})`, sigla:'RS',
-   what:"És una caixa metàl·lica de 550 × 1000 × 150 mm, amb tapa, fixada al mur de davant del soterrani. La canalització principal hi entra pel lateral i en surten per dalt les canalitzacions secundàries de les dues cases.",
+   what:"És una caixa metàl·lica de 550 × 1000 × 150 mm, encastada a l'extradossat del mur de davant del soterrani, amb la tapa arran de paret. La canalització principal hi entra pel lateral i en surten per dalt les canalitzacions secundàries de les dues cases.",
    purpose:"Separa la canalització principal de les secundàries i allotja els elements de distribució de cada servei: derivadors de RTV, caixa de segregació de fibra i regleta de parells.",
    where:`Soterrani, al mur de davant, just a sota de la mitgera entre les cases ${cs}.`,
    connects:`Entren els tubs de la canalització principal${first?' (i en continuen cap al registre 1)':' (és el darrer registre)'}. En surten sis tubs de Ø25 mm: tres per a cada casa (RTV; parells i fibra; TBA).`,

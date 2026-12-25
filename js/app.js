@@ -518,7 +518,6 @@ const TAPR={a:{t1:{lane:1.43,col:0.388}, t2:{lane:1.42,col:0.3795}, t3:{lane:1.2
 const RISE={a:[RX.rtv-0.008,RZ], b:[RX.rtv+0.008,RZ], fo:[RX.fo,RZ]};   // posició (x, z) dels baixants dins dels tubs (Ø50)
 const CSEG={x:0.95, y:1.5, z:-4.685, gz:-4.66, xf:0.86, gx:{A:0.91, D:0.94, C:1.00, B:1.03}};   // caixa de segregació (a la placa) i premsaestopes
 const RCS=0.10;   // radi de corba dels tubs de la canalització secundària (i dels cables que hi van a dins)
-const RCI=0.035;  // radi de corba dels tubs de la xarxa interior (≥ radi mínim del RG-6, 33 mm)
 const RPW=0.085;  // registre de presa: caixa de 85 × 85 mm centrada a 35 cm del terra (la BAT de 80 × 80 mm la tapa)
 const DINS=0.025; // tram de tub que entra dins d'un registre o recinte (en surt el cable), per veure per on arriba
 const RIT=0.010;  // xarxa interior d'usuari: un tub de Ø20 mm (mínim RD 346/2011) del RTR a cada registre de presa
@@ -756,15 +755,13 @@ function buildUnit(u, C){
 }
 
 /* Posició dels registres de presa (disposició A; B reflectit).
-   x, z: centre del registre; dir: cap on mira la placa (+1 → +z, -1 → -z); yl: alçada del tub al terra */
+   x, z: centre del registre; dir: cap on mira la placa (+1 → +z, -1 → -z) */
 const PPOS = {
-  dat_cuina:{x:-6.85,z:-1.89,dir:-1,yl:0.16}, rtv_cuina:{x:-7.2,z:-1.89,dir:-1,yl:0.16},
-  tba_sala:{x:-7.4,z:-1.71,dir:1,yl:0.07}, rtv_sala:{x:-6.95,z:-1.71,dir:1,yl:0.07}, dat_sala:{x:-6.3,z:-1.71,dir:1,yl:0.07}, fo_sala:{x:-5.92,z:-1.71,dir:1,yl:0.07},
-  rtv_d2:{x:-4.0,z:-2.11,dir:1,yl:0.25}, dat_d2:{x:-3.65,z:-2.11,dir:1,yl:0.25},
-  rtv_d1:{x:-4.2,z:1.69,dir:1,yl:0.16}, tba_d1:{x:-3.88,z:1.69,dir:1,yl:0.16}, dat_d1:{x:-3.5,z:1.69,dir:1,yl:0.16},
-  conf:{x:-2.45,z:-4.71,dir:1,yl:0.5}
+  dat_cuina:{x:-6.85,z:-1.89,dir:-1}, rtv_cuina:{x:-7.2,z:-1.89,dir:-1},
+  tba_sala:{x:-7.4,z:-1.71,dir:1}, rtv_sala:{x:-6.95,z:-1.71,dir:1}, dat_sala:{x:-6.3,z:-1.71,dir:1}, fo_sala:{x:-5.92,z:-1.71,dir:1},
+  rtv_d2:{x:-4.0,z:-2.11,dir:1}, dat_d2:{x:-3.83,z:-2.11,dir:1},
+  rtv_d1:{x:-4.2,z:1.69,dir:1}, tba_d1:{x:-3.88,z:1.69,dir:1}, dat_d1:{x:-3.5,z:1.69,dir:1}
 };
-const EXIT_ORDER = ['dat_cuina','rtv_cuina','tba_sala','rtv_sala','dat_sala','fo_sala','rtv_d2','dat_d2','rtv_d1','tba_d1','dat_d1','conf'];
 function dedupe(pts){ const o=[]; for(const p of pts){ const l=o[o.length-1]; if(!l || Math.hypot(l[0]-p[0],l[1]-p[1],l[2]-p[2])>1e-4) o.push(p); } return o; }
 
 /* multiplexor passiu RJ45 de l'RTR (1 entrada, 8 sortides telefòniques i 1 sortida ADSL), 142 × 60 × 24 mm.
@@ -1029,66 +1026,38 @@ function buildInterior(u){
   for(const px of Object.values(PATCHED)) rj45Coupler(`pau_pt_${U}`,X(px),CPY,CPZ);
   const pa=rj45(`pau_pt_${U}`,V(X(PATCHED.dat_sala_b),CPY+0.002,CPZ),V(0,-1,0),SZV.clone()), pb=rj45(`pau_pt_${U}`,V(X(PATCHED.dat_d1_b),CPY+0.002,CPZ),V(0,-1,0),SZV.clone());
   cable(`patch_rtr_${U}`,`pau_pt_${U}`,[pa,[pa[0],pa[1]+0.03,pa[2]],[X(-2.86),y+1.48,Z(-4.585)],[pb[0],pb[1]+0.03,pb[2]],pb],{tram:'usr',tech:'pt',svc:'pt'});
-  /* registre de pas al camí de la paret del televisor */
-  iBox(`rpas_${U}`,0.3,0.36,0.46,X(-4.24),y+0.19,Z(-1.5),0x8D9AA8,{opacity:0.55});
   buildCoaxRegs(u);
-  /* tubs i cables en estrella (els ramals coaxials van encastats: js/coaxial.js) */
-  const N=EXIT_ORDER.length, LAY={}, used=[];
-  { const iv=[]; EXIT_ORDER.forEach((k,i)=>{ if(k==='conf') return; const p=PRESES.find(o=>o.k===k), xe=-3.66+i*(0.92/(N-1));
-      for(const [ab,dx] of (p.dbl?[['a',-DXI],['b',DXI]]:[['',0]])){ const key=ab?`${k}_${ab}`:k;
-        const sx = p.t==='rtv'?RTVOUT[k] : p.t==='tba'?TBAOUT[k] : p.t==='fo'?-3.16 : MUXOUT[key]?-2.86 : (PATCHED[key]??FREEEND[key]);
-        iv.push([key,Math.min(sx,xe+dx)-0.03,Math.max(sx,xe+dx)+0.03]); } });
-    iv.sort((a,b)=>a[1]-b[1]);
-    for(const [key,lo,hi] of iv){ let l=0; while(used[l]!==undefined && used[l]>lo) l++; used[l]=hi; LAY[key]=l; } }
-  EXIT_ORDER.forEach((k,i)=>{
-    const q=PPOS[k], xe=X(-3.66+i*(0.92/(N-1))), xt=X(q.x), yl=q.yl, qz=Z(q.z-(/^(rtv|tba)_/.test(k)?q.dir*CX.rec:0)), dir = q.ax==='x' ? q.dir : q.dir*sz;
-    const gi = EXIT_ORDER.filter(o=>PPOS[o].z===q.z && PPOS[o].dir===q.dir).indexOf(k);
-    const lane = qz + dir*(0.12+0.05*gi);
-    const AX = q.ax==='x', dw = AX ? (XS(u)===1?q.dir:-q.dir) : dir;
-    /* el tub arriba per terra fins a sota del registre de presa i hi entra per baix (radi de corba RCI) */
-    /* les boques entren 18 mm dins del RTR (terra a y+1,10–1,125) i 20 mm dins del registre de presa (poc fons: terra a y+0,3075) */
-    const yr=y+1.143, yp=y+0.35-RPW/2+0.02;
-    const pts = AX ? dedupe([[xe,yr,Z(-4.64)],[xe,y+yl,Z(-4.64)],[xe,y+yl,qz],[xt,y+yl,qz],[xt,yp,qz]])
-                   : dedupe([[xe,yr,Z(-4.64)],[xe,y+yl,Z(-4.64)],[xe,y+yl,lane],[xt,y+yl,lane],[xt,y+yl,qz],[xt,yp,qz]]);
-    if(k==='conf'){
-      tube(`ci_${U}`,dedupe([[xe,yr,Z(-4.64)],[xe,y+0.6,Z(-4.64)],[xt,y+0.6,Z(-4.66)],[xt,y+0.475-DINS,Z(-4.68)]]),RIT,{mouth:2});
-      regBox(`rconf_${U}`,0.3,0.3,0.08,xt,y+0.35,Z(-4.71),0x8D9AA8,0xB7C1CC,sz);
-      return;
-    }
+  /* tubs i cables en estrella, tots encastats (rutes i comprovacions: js/coaxial.js) */
+  { /* registre de presa configurable, encastat a l'extradossat, sota el RTR */
+    const [a,b]=XTR.conf, zc=XTR.z1-0.04;
+    tube(`ci_${U}`,[[X(-2.74),y+1.143,Z(-4.505)],[X(-2.74),y+0.35,Z(-4.505)],[X(a+0.025+DINS),y+0.35,Z(-4.505)]],RIT,{R:CX.R, mouth:2});
+    regBox(`rconf_${U}`,0.3,0.3,0.08,X((a+b)/2),y+0.35,Z(zc),0x8D9AA8,0xB7C1CC,sz); }
+  CXR.forEach(({k})=>{
+    const q=PPOS[k], xt=X(q.x), qz=Z(q.z-q.dir*CX.rec), dir=q.dir*sz;
     const p=PRESES.find(o=>o.k===k), T=PTYPE[p.t], pid=`${k}_${U}`;
-    const coax=p.t==='rtv'||p.t==='tba';
-    if(coax) buildCoaxBranch(u,k,p.t==='rtv'?RTVTAIL[k]:TBATAIL[k],p.t==='rtv'?`pau_rtv_${U}`:`div_tba_${U}`,T);
-    else tube(`ci_${U}`,pts,RIT,{svc:T.svc, R:RCI, mouth:2, branch:pid});
-    /* RTR → tub: sortida recta del connector, descens fins a la capa pròpia (LAY), tram horitzontal a 1,234 m,
-       baixada davant del tub i entrada per la boca (a 1,15 m). Capes diferents per als recorreguts que se solapen: cap creuament. */
-    let src, from;
-    if(p.t==='fo'){ src=[PF_TAIL,[PF_TAIL[0],PF_TAIL[1]-0.035,PF_TAIL[2]]]; from=`pau_fo_${U}`; }
-    else from=`pau_pt_${U}`;
-    const offs = coax ? [] : p.dbl ? [['a',-DXI],['b',DXI]] : [['',0]];
-    for(const [ab,dx] of offs){
-      /* dins del tub: camí del tub traslladat v (dos cables: v oposats, separats en totes les direccions del tub) */
-      const v=[dx,0.7*dx,0.7*dx], sh=inTube(pts,v,RCI), key=ab?`${k}_${ab}`:k;
-      if(p.t==='dat'){ const el2=`${T.net}_${U}`;
+    if(p.t==='rtv'||p.t==='tba') buildCoaxBranch(u,k,p.t==='rtv'?RTVTAIL[k]:TBATAIL[k],p.t==='rtv'?`pau_rtv_${U}`:`div_tba_${U}`,T);
+    else {
+      const rt=buildBranchTube(u,k,T), from=p.t==='fo'?`pau_fo_${U}`:`pau_pt_${U}`, el2=`${T.net}_${U}`;
+      /* dins del tub: camí del tub traslladat v (dos cables: v oposats). Al dormitori 1 el cable «b» surt més a la dreta i va per sota */
+      if(rt) for(const [ab,dx] of p.dbl ? [['a',-DXI],['b',DXI]] : [['',0]]){
+        const g=k==='dat_d1'?-0.7:0.7, sh=inTube(rt.pts.map(rt.w),[dx,g*dx,g*dx],CX.R), key=ab?`${k}_${ab}`:k; let src;
+        if(p.t==='fo') src=[PF_TAIL,[PF_TAIL[0],PF_TAIL[1]-0.035,PF_TAIL[2]]];
         /* sortida recta de 3,5–4,5 cm alineada amb el connector abans de corbar (radi del Cat 6: 25 mm) */
-        if(MUXOUT[key]){ const pl=muxPlug(el2,MUXOUT[key]); src=[pl,[pl[0],pl[1],pl[2]+sz*0.045]]; }
-        else { const pl=rj45(el2,V(X(PATCHED[key]??FREEEND[key]),CPY-0.002,Z(-4.62)),V(0,1,0),SZV.clone());   // a l'empalmament del latiguillo o connector lliure
-          src=[pl,[pl[0],pl[1]-0.035,pl[2]]]; } }
-      /* avança fins a la capa a l'alçada del connector (per sobre de 1,24 m: no talla cap tram horitzontal) i hi baixa vertical */
-      const S0=src[src.length-1], zi=Z(-4.64)+sz*(0.075+0.0105*LAY[key]), xd=xe+v[0], fl=[[xd,y+1.168,zi],[xd,y+1.168,Z(-4.64)+v[2]]];
-      const run = Math.abs(S0[0]-xd)<0.07 ? [[S0[0],S0[1],zi],...fl] : [[S0[0],S0[1],zi],[S0[0],y+1.234,zi],[xd,y+1.234,zi],...fl];
-      const se=sh[sh.length-1], sp=sh[sh.length-2], sl=Math.hypot(se[0]-sp[0],se[1]-sp[1],se[2]-sp[2]), end=se.slice(0,3).map((q,i)=>q+(q-sp[i])/sl*0.03);   // surt 3 cm per la boca dins del registre de presa
-      cable(`xi_${k}${ab}_${U}`, `${T.net}_${U}`, [...src,...run,...sh.slice(1),end],
-        {tram:'int',tech:T.tech,svc:T.svc, from, to:`bat_${pid}`, via:`ci_${U}`}).userData.branch=pid;
+        else if(MUXOUT[key]){ const pl=muxPlug(el2,MUXOUT[key]); src=[pl,[pl[0],pl[1],pl[2]+sz*0.045]]; }
+        else { const pl=rj45(el2,V(X(PATCHED[key]??FREEEND[key]),CPY-0.002,CPZ),V(0,1,0),SZV.clone());   // a l'empalmament del latiguillo o connector lliure
+          src=[pl,[pl[0],pl[1]-0.035,pl[2]]]; }
+        /* avança fins a la fila del seu tub, hi baixa i surt pel lateral del RTR */
+        const S0=src[src.length-1], [,my,mz0]=sh[0], se=sh[sh.length-1];
+        cable(`xi_${k}${ab}_${U}`, el2, [...src,[S0[0],S0[1],mz0],[S0[0],my,mz0],...sh.slice(1),[se[0],se[1]-0.03,se[2]]],
+          {tram:'int',tech:T.tech,svc:T.svc, from, to:`bat_${pid}`, via:`ci_${U}`}).userData.branch=pid;
+      }
     }
     /* registre de presa (caixa) i BAT (placa frontal) */
-    /* B(): caixa en coordenades locals de la paret (a = al llarg de la paret, n = normal) */
-    const B=(el,wa,h,dn,da,yy,dnn,col,o)=> AX ? iBox(el,dn,h,wa,xt+dnn*dw,yy,qz+da,col,o) : iBox(el,wa,h,dn,xt+da,yy,qz+dnn*dir,col,o);
-    const Cy=(el,r,len,da,yy,dnn,col)=> AX ? iCyl(el,r,len,xt+dnn*dw,yy,qz+da,col,'x',{pick:false}) : iCyl(el,r,len,xt+da,yy,qz+dnn*dir,col,'z',{pick:false});
-    B(`rp_${pid}`,RPW,RPW,0.08,0,y+0.35,coax?-0.004:0,0x8D9AA8);   // les coaxials, encastades: 4 mm endins perquè només es vegi la placa
+    iBox(`rp_${pid}`,RPW,RPW,0.08,xt,y+0.35,qz-dir*0.004,0x8D9AA8);   // encastada, 4 mm endins perquè només es vegi la placa
     /* BAT: placa frontal de 80 × 80 mm a mida real (els connectors mascles hi encaixen) */
-    { const N = AX ? V(dw,0,0) : V(0,0,dir), C = V(xt,y+0.35,qz);
+    { const N = V(0,0,dir), C = V(xt,y+0.35,qz);
       const fo = batPlate(`bat_${pid}`,p.t,!!p.dbl,C,N);
-      if(fo){ const S = AX ? V(0,0,1) : V(1,0,0);
+      if(fo){ const S = V(1,0,0);
         /* adaptador SC/APC simplex a mida real al centre de la roseta; el latiguillo de l'ONT hi va endollat */
         FO_BAT=scPlug(`ont_${U}`,scAdapter(`bat_${pid}`,fo,N.clone().negate(),S,true),N,S); } }
   });
@@ -2383,7 +2352,7 @@ const BLD = {x0:-8, x1:8, z0:-15, z1:5, H:2.8,
   core:{x0:-2, x1:2},
   stair:{x0:-2.0, x1:0.3, lL:[-2.0,-0.88], lR:[-0.82,0.3], z0:1.3, tread:0.28, n:8, zl:3.54, z1:4.75},
   lift:{x0:0.4, x1:1.9, z0:2.75, z1:4.75, wz0:2.65, dx0:0.75, dx1:1.65},
-  pat:{x0:-0.2, x1:1.75, z0:-5.25, z1:-4.75},
+  pat:{x0:-0.2, x1:1.64, z0:-5.25, z1:-4.75, zf:-4.35},
   well:{x0:-2, x1:2, z0:-15, z1:-8},
   bas:{x0:-8, x1:12.4, z0:-22, z1:5, ramp:{x0:8.3, x1:12.1, z0:-12, z1:5}}};
 CFG.flightArea=()=>({...BLD.bas,bottom:yb(-1),roof:yb(5)});
@@ -2942,7 +2911,17 @@ function buildResidentialFloor(f){
   slabHoles(BLD.x0,BLD.x1,BLD.z0,BLD.z1,y-0.2,y,holes,AM.slab,{floor:f,slab:true});
   aBoxB(-2,2,y,y+0.01,-8,BLD.stair.z0,AM.lobby,o);
   // patinet d'instal·lacions (hi va la canalització principal i el registre secundari)
-  aBoxB(BLD.pat.x0,BLD.pat.x1,y,y+H,BLD.pat.z0,BLD.pat.z1,AM.wall,o);
+  const {x0:px0,x1:px1,z0:pz0,z1:pz1,zf}=BLD.pat, g=Object.assign({exact:true},o), gg=Object.assign({noColl:true},g), t=0.04, c=0.95, hs=2.14;
+  WB(px0,1.42,y,y+H,pz0,pz1,AM.wall,o); WB(1.42,px1,y,y+H,pz1-t,pz1,AM.wall,g);   // més estret per darrere: deixa obrir la tapa del registre de pas de la dreta
+  /* tancament davanter: la cara queda arran del registre secundari (x 0,3–1,6; y 0,95–2,65), que hi va encastat; translúcid a
+     partir de la base del registre, per veure la canalització principal que hi passa per dins */
+  WB(px0,px1,y,y+c,zf-t,zf,AM.wall,g); wallOps(WB,'x',px0,px1,zf-t,zf,y+c,y+H,[[0.3,1.6,0,1.7]],AM.ghost,gg);
+  for(const [a,b] of [[px0,px0+t],[px1-t,px1]]){ WB(a,b,y,y+c,pz1,zf-t,AM.wall,g); WB(a,b,y+c,y+H,pz1,zf-t,AM.ghost,gg); }
+  /* llinda i extradossat alts, a banda i banda: amaguen els tubs de la canalització secundària i encasten el registre de pas (RPS) */
+  for(const [R,xp] of [[-1,px0],[1,px1]]){ const xw=R*2, xf=R*(RPS.x-RPS.d/2-0.012+0.015), h=RPS.w/2, zb=-4.70;
+    WB(xp,xw,y+hs,y+H,zf-t,zf,AM.ghost,gg); WB(xp,xw,y+hs,y+hs+t,zb,zf-t,AM.ghost,gg); WB(xp,xf,y+hs+t,y+H,zb,zb+t,AM.ghost,gg);
+    wallOps(WB,'z',-5.24,zb,Math.min(xf,xf+R*0.02),Math.max(xf,xf+R*0.02),y+hs,y+H,[[RPS.z-h,RPS.z+h,RPS.y-h-hs,RPS.y+h-hs]],AM.ghost,gg);
+    WB(xf,xw,y+hs,y+hs+0.02,-5.24,zb,AM.ghost,gg); WB(xf,xw,y+hs,y+H,-5.26,-5.24,AM.ghost,gg); }
   // final del distribuïdor, amb finestra al pati de llums
   wallOps(WB,'x',-2,2,-8.1,-7.9,y,y+H,[[-1.1,1.1,0.9,2.2]],AM.wall,o,o);
   // façana del nucli (finestra de l'escala) i pati de llums
@@ -3107,22 +3086,21 @@ function buildFridgeCansAndDoor(u, y2, o){
   const tp=tip(1.95), ang=(tp.x*swing.x+tp.z*swing.z)>0 ? 1.95 : -1.95;
   regLeaf({key:`nev:${u.id}`, label:`porta de la nevera ${u.del||'del '+u.name}`, piv, kind:'rot', base:rot0, open:ang, arch:true, flags:o});
 }
-/* mitgera del costat del RTR (z −5 a −4,75), amb la caixa del registre de pas 1 dels coaxials buidada */
-function partyWall(u, y, o){
-  const g=CXP[0], h=cxPlan().h0-(CX.dg-CX.dh)/2, B=UWB(u), e=Object.assign({exact:true},o);
-  B(-7.75,-2.2,y,y+ENVANS.H,-5,g.n0,AM.wall,e);
-  wallOps(B,'x',-7.75,-2.2,g.n0,g.n1,y,y+ENVANS.H,[[g.a0,g.a1,h,h+3*CX.dg]],AM.wall,e);
-}
+/* mitgera del costat del RTR (z −5 a −4,75) */
+function partyWall(u, y, o){ UB(u,-7.75,-2.2,y,y+ENVANS.H,-5,-4.75,AM.wall,Object.assign({exact:true},o)); }
 /* envans interiors (ENVANS, js/coaxial.js): opacs fins a mitja alçada i translúcids fins al sostre, amb les llindes de les
    portes; a la part alta es veu la franja de tubs que hi van encastats — disposició A */
 function buildPartitions(u){
   const y=yb(u.f), o={floor:u.f,unit:u.id}, B=UWB(u), e=Object.assign({exact:true},o), eg=Object.assign({noColl:true},e), t=ENVANS.t, c=ENVANS.cut;
-  const g=CXP[1], h=cxPlan().h0-(CX.dg-CX.dh)/2;
   for(const [ax,a0,a1,m,ds] of ENVANS.W){
     wallOps(B,ax,a0,a1,m-t,m+t,y,y+c,ds.map(d=>[...d,0,c]),AM.wallIn,e);
-    const ops=ds.map(d=>[...d,0,ENVANS.door-c]); if(m===-4.4) ops.push([g.a0,g.a1,h-c,h-c+3*CX.dg]);
+    const ops=ds.map(d=>[...d,0,ENVANS.door-c]); if(m===-4.4) ops.push([CXG.a0,CXG.a1,CXP[0].y0-c,CXP[2].y1-c]);
     wallOps(B,ax,a0,a1,m-t,m+t,y+c,y+ENVANS.H,ops,AM.ghost,eg);
   }
+  /* extradossat del rebedor (XTR): la cara queda arran del RTR i del registre configurable; a dins hi van els tubs */
+  { const {x0,x1,z1,t:tx,rtr:[a,b,h0,h1],conf}=XTR;
+    wallOps(B,'x',x0,x1,z1-tx,z1,y,y+c,[conf],AM.wallIn,e);
+    wallOps(B,'x',x0,x1,z1-tx,z1,y+c,y+ENVANS.H,[[a,b,h0-c,h1-c]],AM.ghost,eg); }
   B(-2.2,-2.0,y,y+0.012,-3.4,-2.5,AM.edge,o);                          // llindar
 }
 /* mobiliari (disposició A). Peces bisellades i arrodonides fusionades per material (cua d'arquitectura): no afegeixen malles.
@@ -3293,7 +3271,7 @@ function buildFurniture(u){
       E(-7.53+dx-rx,-7.53+dx+rx,y0,y1,2.45+dz-rz,2.45+dz+rz,AM.furn3);
     RB(-3.6,-2.4,0,2.0,-2.1,-1.6,AM.shelf,0.01,0.005); D(-3.004,-2.996,0.02,1.98,-1.6,-1.594,AM.frame);   // armari del dormitori 2
     for(const x of [-3.06,-2.94]) C(x-0.01,x+0.01,0.9,1.2,-1.594,-1.572,AM.liftDoor,1,8);
-    C(-4.18,-4.12,0,1.65,-4.58,-4.52,AM.shelf,0.8,10); C(-4.28,-4.02,0,0.03,-4.68,-4.42,AM.frame,0.9,14);   // penjador del rebedor
+    C(-4.18,-4.12,0,1.65,-4.27,-4.21,AM.shelf,0.8,10); C(-4.28,-4.02,0,0.03,-4.37,-4.11,AM.frame,0.9,14);   // penjador del rebedor
     RB(-7.0,-5.6,0,0.018,0.0,2.4,AM.awning,0.03,0.006);                                   // catifa
     C(-7.2,-6.6,0.7,0.73,5.4,6.0,AM.furn,1,24); C(-6.925,-6.875,0.04,0.7,5.675,5.725,AM.frame,1,12); C(-7.08,-6.72,0,0.04,5.52,5.88,AM.frame,0.7,16);   // taula rodona del balcó
     chair(-7.45,5.7,-1,0,AM.furn); chair(-6.35,5.7,1,0,AM.furn);

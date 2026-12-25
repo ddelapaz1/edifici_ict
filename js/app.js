@@ -227,20 +227,23 @@ function tube(elId, pts, r, o={}){
   const m=ictMesh(tubeGeo(pts,r,12,o.cr,o.R), o.color||0x9AA3AD, elId, Object.assign({canal:true, opacity:0.32, svc:o.svc||'all'}, o));
   m.renderOrder=2; G.pick.push(m);
   (G.tubes ||= []).push({el:elId, pts, r, cr:o.cr, R:o.R});
+  tubeMouths(elId,pts,r,o);
+  return m;
+}
+function tubeMouths(elId, pts, r, o){
   for(const e of (o.mouth===2?[0,1]:o.mouth===undefined?[]:[o.mouth])){
     const p=pts[e?pts.length-1:0], t=p.clone().sub(pts[e?pts.length-2:1]).normalize().multiplyScalar(e?1:-1);
     const g=new THREE.CylinderGeometry(r*1.04,r*1.04,0.008,16,1,true); g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(UP,t));
     g.translate(p.x-t.x*0.004,p.y-t.y*0.004,p.z-t.z*0.004);
-    const key=[elId,o.svc,o.tubeSvc,o.color].join('|');
-    ((MOUTHS[key] ||= {elId, o, g:[]}).g).push([g,new THREE.Matrix4()]);
+    const key=[elId,o.svc,o.tubeSvc,o.color].join('|'); if(o.branch) o=Object.assign({},o,{branch:undefined});
+    ((MOUTHS[key] ||= {elId, o, root:ROOT, g:[]}).g).push([g,new THREE.Matrix4()]);
   }
-  return m;
 }
 /* collars de les boques: una sola malla per element i servei (es fusionen en acabar buildICT) */
 const MOUTHS={};
 function flushMouths(){
-  for(const [k,{elId,o,g}] of Object.entries(MOUTHS)){
-    const c=ictMesh(mergeParts(g), o.color||0x9AA3AD, elId, Object.assign({canal:true, svc:o.svc||'all'}, o, {opacity:0.75, mouth:undefined}));
+  for(const [k,{elId,o,root,g}] of Object.entries(MOUTHS)){
+    const c=withRoot(root,()=>ictMesh(mergeParts(g), o.color||0x9AA3AD, elId, Object.assign({canal:true, svc:o.svc||'all'}, o, {opacity:0.75, mouth:undefined})));
     c.material.side=THREE.DoubleSide; c.renderOrder=2; delete MOUTHS[k];
   }
 }
@@ -426,7 +429,7 @@ function twistedPair(S, cols){ const rc=CBL.pair.cond/2; return [0,1].map(k=>[sw
 /* malla de cable registrada a partir d'un mostreig ja fet (trams de la mànega) */
 function cableFromSamples(key, elId, Sm, r, o={}){
   const e=EL[elId], tram=o.tram||e.tram, tech=o.tech||e.tech, svc=o.svc||e.svc, real=o.real ?? realColorFor(key,tech);
-  const m=ictMesh(sweepGeo(Sm,r,o.radial||10,0,Math.PI*2,null,true), cableColor(tram,tech,real), elId, {cable:key, tram, tech, svc, real, texMap:TEX[tech]||null, map: S.colorBy==='real'?null:(TEX[tech]||null)});
+  const m=ictMesh(sweepGeo(Sm,r,o.radial||10,0,Math.PI*2,null,true), cableColor(tram,tech,real), elId, {cable:key, tram, tech, svc, real, texMap:TEX[tech]||null, map: S.colorBy==='real'?null:(TEX[tech]||null), branch:o.branch});
   addProxy(m, sweepGeo(Sm, Math.max(r*3,0.02), 4));
   G.cables[key]={key, el:elId, pts:o.pts||Sm.P, mesh:m, from:o.from||null, to:o.to||null, via:o.via||null, sm:Sm, r};
   return m;
@@ -1028,7 +1031,8 @@ function buildInterior(u){
   cable(`patch_rtr_${U}`,`pau_pt_${U}`,[pa,[pa[0],pa[1]+0.03,pa[2]],[X(-2.86),y+1.48,Z(-4.585)],[pb[0],pb[1]+0.03,pb[2]],pb],{tram:'usr',tech:'pt',svc:'pt'});
   /* registre de pas al camí de la paret del televisor */
   iBox(`rpas_${U}`,0.3,0.36,0.46,X(-4.24),y+0.19,Z(-1.5),0x8D9AA8,{opacity:0.55});
-  /* tubs i cables en estrella */
+  buildCoaxRegs(u);
+  /* tubs i cables en estrella (els ramals coaxials van encastats: js/coaxial.js) */
   const N=EXIT_ORDER.length, LAY={}, used=[];
   { const iv=[]; EXIT_ORDER.forEach((k,i)=>{ if(k==='conf') return; const p=PRESES.find(o=>o.k===k), xe=-3.66+i*(0.92/(N-1));
       for(const [ab,dx] of (p.dbl?[['a',-DXI],['b',DXI]]:[['',0]])){ const key=ab?`${k}_${ab}`:k;
@@ -1037,7 +1041,7 @@ function buildInterior(u){
     iv.sort((a,b)=>a[1]-b[1]);
     for(const [key,lo,hi] of iv){ let l=0; while(used[l]!==undefined && used[l]>lo) l++; used[l]=hi; LAY[key]=l; } }
   EXIT_ORDER.forEach((k,i)=>{
-    const q=PPOS[k], xe=X(-3.66+i*(0.92/(N-1))), xt=X(q.x), yl=q.yl, qz=Z(q.z), dir = q.ax==='x' ? q.dir : q.dir*sz;
+    const q=PPOS[k], xe=X(-3.66+i*(0.92/(N-1))), xt=X(q.x), yl=q.yl, qz=Z(q.z-(/^(rtv|tba)_/.test(k)?q.dir*CX.rec:0)), dir = q.ax==='x' ? q.dir : q.dir*sz;
     const gi = EXIT_ORDER.filter(o=>PPOS[o].z===q.z && PPOS[o].dir===q.dir).indexOf(k);
     const lane = qz + dir*(0.12+0.05*gi);
     const AX = q.ax==='x', dw = AX ? (XS(u)===1?q.dir:-q.dir) : dir;
@@ -1052,15 +1056,15 @@ function buildInterior(u){
       return;
     }
     const p=PRESES.find(o=>o.k===k), T=PTYPE[p.t], pid=`${k}_${U}`;
-    tube(`ci_${U}`,pts,RIT,{svc:T.svc, R:RCI, mouth:2});
+    const coax=p.t==='rtv'||p.t==='tba';
+    if(coax) buildCoaxBranch(u,k,p.t==='rtv'?RTVTAIL[k]:TBATAIL[k],p.t==='rtv'?`pau_rtv_${U}`:`div_tba_${U}`,T);
+    else tube(`ci_${U}`,pts,RIT,{svc:T.svc, R:RCI, mouth:2, branch:pid});
     /* RTR → tub: sortida recta del connector, descens fins a la capa pròpia (LAY), tram horitzontal a 1,234 m,
        baixada davant del tub i entrada per la boca (a 1,15 m). Capes diferents per als recorreguts que se solapen: cap creuament. */
     let src, from;
-    if(p.t==='rtv'){ const t=RTVTAIL[k]; src=[t,[t.x,y+1.44,t.z]]; from=`pau_rtv_${U}`; }
-    else if(p.t==='tba'){ const t=TBATAIL[k]; src=[t,[t.x,y+1.30,t.z]]; from=`div_tba_${U}`; }   // dues sortides del PAU de TBA
-    else if(p.t==='fo'){ src=[PF_TAIL,[PF_TAIL[0],PF_TAIL[1]-0.035,PF_TAIL[2]]]; from=`pau_fo_${U}`; }
+    if(p.t==='fo'){ src=[PF_TAIL,[PF_TAIL[0],PF_TAIL[1]-0.035,PF_TAIL[2]]]; from=`pau_fo_${U}`; }
     else from=`pau_pt_${U}`;
-    const offs = p.dbl ? [['a',-DXI],['b',DXI]] : [['',0]];
+    const offs = coax ? [] : p.dbl ? [['a',-DXI],['b',DXI]] : [['',0]];
     for(const [ab,dx] of offs){
       /* dins del tub: camí del tub traslladat v (dos cables: v oposats, separats en totes les direccions del tub) */
       const v=[dx,0.7*dx,0.7*dx], sh=inTube(pts,v,RCI), key=ab?`${k}_${ab}`:k;
@@ -1074,13 +1078,13 @@ function buildInterior(u){
       const run = Math.abs(S0[0]-xd)<0.07 ? [[S0[0],S0[1],zi],...fl] : [[S0[0],S0[1],zi],[S0[0],y+1.234,zi],[xd,y+1.234,zi],...fl];
       const se=sh[sh.length-1], sp=sh[sh.length-2], sl=Math.hypot(se[0]-sp[0],se[1]-sp[1],se[2]-sp[2]), end=se.slice(0,3).map((q,i)=>q+(q-sp[i])/sl*0.03);   // surt 3 cm per la boca dins del registre de presa
       cable(`xi_${k}${ab}_${U}`, `${T.net}_${U}`, [...src,...run,...sh.slice(1),end],
-        {tram:'int',tech:T.tech,svc:T.svc, from, to:`bat_${pid}`, via:`ci_${U}`});
+        {tram:'int',tech:T.tech,svc:T.svc, from, to:`bat_${pid}`, via:`ci_${U}`}).userData.branch=pid;
     }
     /* registre de presa (caixa) i BAT (placa frontal) */
     /* B(): caixa en coordenades locals de la paret (a = al llarg de la paret, n = normal) */
     const B=(el,wa,h,dn,da,yy,dnn,col,o)=> AX ? iBox(el,dn,h,wa,xt+dnn*dw,yy,qz+da,col,o) : iBox(el,wa,h,dn,xt+da,yy,qz+dnn*dir,col,o);
     const Cy=(el,r,len,da,yy,dnn,col)=> AX ? iCyl(el,r,len,xt+dnn*dw,yy,qz+da,col,'x',{pick:false}) : iCyl(el,r,len,xt+da,yy,qz+dnn*dir,col,'z',{pick:false});
-    B(`rp_${pid}`,RPW,RPW,0.08,0,y+0.35,0,0x8D9AA8);
+    B(`rp_${pid}`,RPW,RPW,0.08,0,y+0.35,coax?-0.004:0,0x8D9AA8);   // les coaxials, encastades: 4 mm endins perquè només es vegi la placa
     /* BAT: placa frontal de 80 × 80 mm a mida real (els connectors mascles hi encaixen) */
     { const N = AX ? V(dw,0,0) : V(0,0,dir), C = V(xt,y+0.35,qz);
       const fo = batPlate(`bat_${pid}`,p.t,!!p.dbl,C,N);
@@ -1292,10 +1296,13 @@ function applyArchOpacity(){
   gfxShadowsDirty();
   invalidate();
 }
+/* ramal (presa i habitatge) de la BAT o del registre de presa seleccionat */
+function selBranch(){ const e=EL[S.selected]; return e&&e.ptype ? S.selected.replace(/^(rp|bat)_/,'') : null; }
 function applyEmissive(m){
   const d=m.userData, mat=m.material;
   if(!mat.emissive) return;
-  const em=S.related.has(d.el)?0x00456E:d.el===S.hover&&d.el!==S.selected?0x3A3A3A:0;
+  const sb=selBranch(), on2=sb&&d.branch ? d.branch===sb : S.related.has(d.el);   // presa seleccionada: només el seu ramal
+  const em=on2?0x00456E:d.el===S.hover&&d.el!==S.selected?0x3A3A3A:0;
   mat.emissive.setHex(em||d.led||0);
   if(d.std && em) mat.emissive.multiplyScalar(0.75);
   if(d.glow){
@@ -1410,6 +1417,7 @@ function updateSelBox(){
   if(SEL_GLOW.scene) SEL_GLOW.scene.clear();
   if(!S.selected || !sceneReady) return;
   const src=[]; collectSelMeshes(S.selected, src);
+  const br=selBranch(); if(br) for(const m of G.meshes) if(m.userData.branch===br && m.visible) src.push(m);   // presa: també el seu ramal fins al PAU
   if(!src.length) return;
   initSelGlow();
   for(const m of src){
@@ -1554,11 +1562,12 @@ function ensureVisible(id){
    =================================================================== */
 function select(id, opts={}){
   if(id && !EL[id]) id=null;
-  const related=S.related;
+  const related=S.related, ob=selBranch();
   S.selected=id; S.related=new Set(); S.ritsHl=null;
   if(id && opts.fromList){ ensureVisible(id); }
   if(sceneReady){
     for(const key of new Set([...related,S.hover])) for(const m of (G.byEl[key]||[])) applyEmissive(m);
+    const nb=selBranch(); if(ob||nb) for(const m of G.meshes) if(m.userData.branch) applyEmissive(m);
     updateSelBox(); invalidate();
   }
   renderInfo(); renderList(); updateStatus(); needLabels=true;
@@ -1642,7 +1651,7 @@ function leafAt(cx,cy,lookThrough=false){
   mouse.set(((cx-r.left)/r.width)*2-1, -((cy-r.top)/r.height)*2+1);
   _lr.setFromCamera(mouse,camera);
   LEAFM ||= leafMeshes();
-  const objs=[...G.arch.filter(m=>m.visible && !m.userData.sign && m.material!==AM.glass && m.material!==AM.glassRail &&
+  const objs=[...G.arch.filter(m=>m.visible && !m.userData.sign && m.material!==AM.glass && m.material!==AM.glassRail && m.material!==AM.ghost &&
     (!lookThrough||!m.material.transparent||m.userData.archLeaf)), ...LEAFM.filter(m=>!m.userData.archLeaf && shown(m))];
   const h=_lr.intersectObjects(objs,false).find(h=>shown(h.object));
   if(!h || !h.object.userData.leafKey) return h ? {wall:true, dist:h.distance} : null;
@@ -1971,7 +1980,7 @@ function bestView(id){
     if(!m.geometry.boundingSphere) m.geometry.computeBoundingSphere();
     return reach.intersectsSphere(bounds.copy(m.geometry.boundingSphere).applyMatrix4(m.matrixWorld));
   };
-  const occA=G.arch.filter(m=>m.visible && m.material!==AM.glass && m.material!==AM.glassRail && !m.userData.sign && nearby(m));
+  const occA=G.arch.filter(m=>m.visible && m.material!==AM.glass && m.material!==AM.glassRail && m.material!==AM.ghost && !m.userData.sign && nearby(m));
   const openLeaf = m => { const k=m.userData.leafKey; return k && LEAF_BY_KEY[k] && leafOpen(LEAF_BY_KEY[k]); };   // fulles que s'estan obrint: no tapen
   const occ=[...occA, ...G.meshes.filter(m=>m.visible && !own.has(m) && !m.userData.cable && !openLeaf(m) && !(m.material.transparent && m.material.opacity<0.85) && nearby(m))];
   const curDir=camera.position.clone().sub(controls.target).normalize();
@@ -2449,6 +2458,7 @@ function archMats(){
   AM.wall=F(0xEDE8DF,'plaster'); AM.wallIn=L(0xF6F3EE); AM.facade=F(0xE7DCCB,'plaster'); AM.facade2=F(0xC98F6B,'plaster'); AM.slab=F(0xD9D5CE,'concrete'); AM.roof=F(0xC9C4BB,'concrete');
   AM.edge=F(0xB9B2A6,'concrete'); AM.plinth=F(0xA8A39A,'concrete');
   AM.glass=archGlass(0x6E8C9C,0.26); AM.glassRail=archGlass(0x9CC0CC,0.20);
+  AM.ghost=L(0xF6F3EE,{transparent:true, opacity:0.16, depthWrite:false});   // part alta dels envans
   AM.frame=K(0x3F444A,0.45,0.55); AM.rail=K(0x5B6168,0.38,0.8); AM.stair=L(0xCFCAC2); AM.stairEdge=L(0xB2ABA0); AM.furn=F(0xCBB391,'wood'); AM.furn2=F(0x8FA9C0,'fabric'); AM.furn2b=F(0xB4C7D7,'fabric'); AM.furn3=L(0x6C8C5B,{roughness:0.9});
   AM.ground=F(0xB2C59C,'grass'); AM.side=F(0xCFCCC6,'pavers'); AM.street=F(0x8E9196,'asphalt'); AM.soil=F(0x8B6B4A,'asphalt'); AM.found=F(0xB8B2A8,'concrete');
   AM.park=F(0x9EA2A6,'concrete'); AM.line=L(0xF4F4F0); AM.lineY=L(0xE8C547); AM.concrete=F(0xB7B5B0,'concrete'); AM.door=F(0x9A7A58,'wood'); AM.doorM=K(0x8E979F,0.5,0.5); AM.liftDoor=K(0xB9C0C6,0.34,0.85);
@@ -2475,9 +2485,9 @@ function archMats(){
 /* ---------- cua de caixes d'arquitectura: es fusionen per material i etiquetes ---------- */
 const ARCHQ = new Map(); const COLL=[];   // COLL: caixes per a les col·lisions del mode primera persona
 let archN=0;
-function aBox(w,h,d,x,y,z,mat,o={}){
+function aBox(w,h,d,x,y,z,mat,o={}){   // o.exact: sense inflar (envans i mitgera, amb registres i preses encastats)
   if(w<=0.0005||h<=0.0005||d<=0.0005) return null;
-  const e=0.0015*(1+(archN++%6));
+  const e=o.exact?0:0.0015*(1+(archN++%6)); if(o.exact){ o=Object.assign({},o); delete o.exact; }
   const g=new THREE.BoxGeometry(w+2*e,h+2*e,d+2*e); g.translate(x,y,z);
   const flags=Object.assign({}, o); aGeo(g,mat,flags); g.dispose();
   if(mat!==AM.line && mat!==AM.lineY && !o.noColl) COLL.push({x0:x-w/2,x1:x+w/2,y0:y-h/2,y1:y+h/2,z0:z-d/2,z1:z+d/2,f:flags});
@@ -3015,7 +3025,7 @@ function buildUnitShell(u){
   const F={floor:f, unit:u.id, facade:true, fside:ZM(u)?'back':'front'}, Fs={floor:f, unit:u.id, facade:true, fside:'side'};
   // paret amb el distribuïdor (porta d'entrada) i paret mitgera entre habitatges (z=-5)
   wallOps(B,'z',-5,5,-2.2,-2,y,y+H,[[-3.4,-2.5,0,2.1,'door']],AM.wall,o);
-  B(-7.75,-2.2,y,y+H,-5,-4.75,AM.wall,o);
+  partyWall(u,y,o);
   // façanes: principal (o posterior per a C i D) i lateral
   wallOps(B,'x',-8,-2.2,4.75,5,y,y+H,[[-7.35,-6.65,1.5,2.15],[-5.75,-4.65,0,2.15,'door'],[-3.9,-2.7,0.9,2.15]],AM.facade,F,F);
   B(-8,-2.2,y+H-0.02,y+H+0.2,4.98,5.06,AM.facade2,F);       // cornisa de forjat
@@ -3097,15 +3107,22 @@ function buildFridgeCansAndDoor(u, y2, o){
   const tp=tip(1.95), ang=(tp.x*swing.x+tp.z*swing.z)>0 ? 1.95 : -1.95;
   regLeaf({key:`nev:${u.id}`, label:`porta de la nevera ${u.del||'del '+u.name}`, piv, kind:'rot', base:rot0, open:ang, arch:true, flags:o});
 }
-/* envans interiors (tall a mitja alçada) — disposició A */
+/* mitgera del costat del RTR (z −5 a −4,75), amb la caixa del registre de pas 1 dels coaxials buidada */
+function partyWall(u, y, o){
+  const g=CXP[0], h=cxPlan().h0-(CX.dg-CX.dh)/2, B=UWB(u), e=Object.assign({exact:true},o);
+  B(-7.75,-2.2,y,y+ENVANS.H,-5,g.n0,AM.wall,e);
+  wallOps(B,'x',-7.75,-2.2,g.n0,g.n1,y,y+ENVANS.H,[[g.a0,g.a1,h,h+3*CX.dg]],AM.wall,e);
+}
+/* envans interiors (ENVANS, js/coaxial.js): opacs fins a mitja alçada i translúcids fins al sostre, amb les llindes de les
+   portes; a la part alta es veu la franja de tubs que hi van encastats — disposició A */
 function buildPartitions(u){
-  const y=yb(u.f), h=1.1, o={floor:u.f,unit:u.id}, t=0.05, B=UWB(u);
-  const W=(xa,xb,za,zb)=>B(xa,xb,y,y+h,za,zb,AM.wallIn,o);
-  W(-4.4-t,-4.4+t,-4.75,-3.6); W(-4.4-t,-4.4+t,-2.8,-0.6); W(-4.4-t,-4.4+t,0.4,1.75); W(-4.4-t,-4.4+t,2.45,4.75);
-  W(-7.75,-5.6,-1.8-t,-1.8+t); W(-4.8,-4.4,-1.8-t,-1.8+t);
-  W(-4.4,-2.2,-2.2-t,-2.2+t);                                        // rebedor | dormitori 2 (s'hi entra des de la sala)
-  W(-4.4,-2.2,1.6-t,1.6+t);
-  W(-7.75,-6.0,3.2-t,3.2+t); W(-6.0-t,-6.0+t,3.2,3.4); W(-6.0-t,-6.0+t,4.1,4.75);
+  const y=yb(u.f), o={floor:u.f,unit:u.id}, B=UWB(u), e=Object.assign({exact:true},o), eg=Object.assign({noColl:true},e), t=ENVANS.t, c=ENVANS.cut;
+  const g=CXP[1], h=cxPlan().h0-(CX.dg-CX.dh)/2;
+  for(const [ax,a0,a1,m,ds] of ENVANS.W){
+    wallOps(B,ax,a0,a1,m-t,m+t,y,y+c,ds.map(d=>[...d,0,c]),AM.wallIn,e);
+    const ops=ds.map(d=>[...d,0,ENVANS.door-c]); if(m===-4.4) ops.push([g.a0,g.a1,h-c,h-c+3*CX.dg]);
+    wallOps(B,ax,a0,a1,m-t,m+t,y+c,y+ENVANS.H,ops,AM.ghost,eg);
+  }
   B(-2.2,-2.0,y,y+0.012,-3.4,-2.5,AM.edge,o);                          // llindar
 }
 /* mobiliari (disposició A). Peces bisellades i arrodonides fusionades per material (cua d'arquitectura): no afegeixen malles.
@@ -4606,7 +4623,7 @@ async function init(){
   let seen=false; try{ seen=localStorage.getItem('ict3d.helpSeen')==='1'; }catch(_){}
   if(seen) $('#help').classList.add('hidden');
   if(/[?&]debug\b/.test(location.search)) window.__ICT={BEND,look:(p,t)=>{camAnim=null; camera.position.set(...p); controls.target.set(...t); controls.update(); invalidate();},setCap,ANT,frameEl,setRitsLight,ritsAction,ritsInterior,RG,CAPB:()=>CAPBUILT,get S(){return S},EL,G,NAV,navTo,navBack,setNav,bestView,select,setMode,setView,pickAt,ensureVisible,applyVisibility,setLearn,Q,QUIZ,elBox,get camera(){return camera},get renderer(){return sceneReady?renderer:null},get controls(){return controls},
-    LEAVES,LEAF_BY_KEY,LEAF_OF,leavesTick,toggleLeaf,leafOpen,isOpen,setOpen,leafAt,singleAction,doubleAction,onPointerDown,onPointerUp,LIFT,setLiftFloor,COLL,UNITS,GFX,GU,gfxHour,gfxSetTier,setSignal,setPanel,openDrawer,closeAllLeaves,navPush,resetAll,OCC,cullBegin,cullEnd,invalidate,get scene(){return scene},}; // per a proves
+    LEAVES,LEAF_BY_KEY,LEAF_OF,leavesTick,toggleLeaf,leafOpen,isOpen,setOpen,leafAt,singleAction,doubleAction,onPointerDown,onPointerUp,LIFT,setLiftFloor,COLL,UNITS,coaxReport,cxCheck,cxRules,cxPlan,GFX,GU,gfxHour,gfxSetTier,setSignal,setPanel,openDrawer,closeAllLeaves,navPush,resetAll,OCC,cullBegin,cullEnd,invalidate,get scene(){return scene},}; // per a proves
   if(!gl){ $('#loading3d').hidden=true; return; }
 
   controls.enabled=false;

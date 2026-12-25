@@ -173,7 +173,8 @@ function buildHouse(u){
   wallOps(WB,'x',hx0,hx1,-6,-5.75,0,H,[wc,ws,wb],R,Fb,Fb);
   for(const [a,b,end] of [[hx0,hx0+0.25,hx0===-20],[hx1-0.25,hx1,hx1===20]]){
     const fl = end ? {floor:0, unit:id, facade:true, fside:'side'} : o;
-    aBoxB(a,b,0,H,-5.75,-0.2,end?R:AM.wall,fl);
+    if(Math.min(Math.abs(XZ(u,-5)-a),Math.abs(XZ(u,-5)-b))<0.01)partyWall(u,0,fl);   // mitgera del RTR, amb el buit del registre de pas dels coaxials
+    else aBoxB(a,b,0,H,-5.75,-0.2,end?R:AM.wall,fl);
   }
   for(const [z0,z1,ops] of [[0,0.03,[door]],[-6.03,-6,[ws]]]){
     let a=hx0-(hx0===-20?0.03:0); const segs=[];

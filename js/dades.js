@@ -470,11 +470,11 @@ function defUnit(u) {
    name:`Canalització interior d\'usuari — ${N}`, sigla:'',
    what:'Són els tubs encastats, independents i de Ø20 mm com a mínim, que van en estrella des del registre de terminació de xarxa fins a cada registre de presa.',
    purpose:'Allotgen la xarxa interior. Cada registre de presa té el seu propi tub independent.',
-   where:`Dins ${DEL}: terra i parets, des del rebedor fins a les estàncies.`,
-   connects:'Catorze tubs: quatre de RTV, sis de parells trenats, dos de coaxial de TBA, un de fibra òptica i un cap al registre de presa configurable. Els tubs cap a la paret del televisor de la sala passen per un registre de pas.',
+   where:`Dins ${DEL}. Els sis tubs de coaxial van encastats: surten pel fons del registre de terminació de xarxa, pugen per una regata de la mitgera, segueixen una franja alta (a uns 2,3–2,5 m) pels envans, per sobre de les portes, i baixen fins a cada presa.`,
+   connects:'Catorze tubs: quatre de RTV, sis de parells trenats, dos de coaxial de TBA, un de fibra òptica i un cap al registre de presa configurable. Cada tub de coaxial passa per dos registres de pas (rebedor), perquè entre registres no hi hagi més de dues corbes de 90°; els de dades i fibra cap a la paret del televisor de la sala, per un altre.',
    example:'Per arribar a la sala, alguns tubs fan diversos canvis de direcció; el registre de pas permet estirar el cable sense forçar-lo.',
    confusion:'Si es trenca un tub, el cable pot continuar intacte, i a l\'inrevés: tub (canalització) i cable (xarxa) són coses diferents.',
-   nets:[`xi_rtv_${U}`,`xi_dat_${U}`,`xi_tba_${U}`,`xi_fo_${U}`], links:[`rtr_${U}`,`rpas_${U}`]});
+   nets:[`xi_rtv_${U}`,`xi_dat_${U}`,`xi_tba_${U}`,`xi_fo_${U}`], links:[`rtr_${U}`,`rpas_${U}`,`rpc1_${U}`,`rpc2_${U}`]});
 
   /* dispersió */
   def({id:`xs_rtv_${U}`, fam:'xarxa', layer:'xarxes', svc:'rtv', tram:'disp', tech:'coax', floor:f, unit:U, zone:'comuna',
@@ -556,10 +556,21 @@ function defUnit(u) {
    what:'És una caixa petita intercalada en els tubs, sense connexions, que facilita estirar els cables en un canvi de direcció o un tram llarg.',
    purpose:'Evita forçar els cables quan el recorregut té corbes. Justificació al model: els tubs cap a la paret del televisor fan diversos canvis de direcció.',
    where:'Paret entre el dormitori 2 i la sala d\'estar, a prop del terra.',
-   connects:'Hi passen, sense tallar-se, els cables de RTV, TBA, dades i fibra que van cap a la paret del televisor de la sala.',
+   connects:'Hi passen, sense tallar-se, els cables de dades i de fibra que van cap a la paret del televisor de la sala. Els coaxials tenen els seus propis registres de pas, a la franja alta del rebedor.',
    example:'L\'instal·lador estira el cable fins al registre de pas, el recull i després continua cap a la sala.',
    confusion:'No és un registre de presa: no té cap base de connexió per a l\'usuari.',
-   nets:[`xi_rtv_${U}`,`xi_dat_${U}`,`xi_tba_${U}`,`xi_fo_${U}`], canals:[`ci_${U}`], links:[`rtr_${U}`]});
+   nets:[`xi_dat_${U}`,`xi_fo_${U}`], canals:[`ci_${U}`], links:[`rtr_${U}`]});
+  for(const [n,wh,co] of [[1,'Rebedor, a la mitgera, a dalt a l\'esquerra del registre de terminació de xarxa.','després de les dues primeres corbes (sortida del registre de terminació i gir cap a la franja alta)'],
+    [2,'Rebedor, a l\'envà del costat de la porta de la cuina, a la franja alta.','abans de girar cap a l\'envà de cada estància i de baixar a la presa']])
+  def({id:`rpc${n}_${U}`, fam:'recinte', layer:'registres', svc:'all', floor:f, unit:U, zone:'privada', container:true, lid:true,
+   name:`Registres de pas dels coaxials (${n} de 2) — ${N}`, sigla:'',
+   what:'Són tres caixes encastades de 160 × 120 mm, amb tapa, una sobre l\'altra. Compleixen el mínim del registre de pas tipus C per a cable coaxial (100 × 160 × 40 mm). Per cada una passen dos tubs: a les dues de baix, els quatre de RTV; a la de dalt, els dos de TBA.',
+   purpose:`Permeten estirar els cables i acoten les corbes: entre dos registres no n'hi pot haver més de dues de 90°. Aquests són ${co}.`,
+   where:wh,
+   connects:'Hi passen sis coaxials sense tallar-se ni derivar-se: quatre de RTV i dos de TBA.',
+   example:'Si cal canviar el coaxial de la cuina, es destapa el registre i s\'estira el cable per trams, sense obrir la paret.',
+   confusion:'Un registre de pas no reparteix el senyal: el repartidor és el PAU, dins del registre de terminació de xarxa, i cada cable va sencer fins a la seva presa.',
+   nets:[`xi_rtv_${U}`,`xi_tba_${U}`], canals:[`ci_${U}`]});
 
   /* xarxes interiors */
   def({id:`xi_rtv_${U}`, fam:'xarxa', layer:'xarxes', svc:'rtv', tram:'int', tech:'coax', floor:f, unit:U, zone:'privada',
@@ -1229,7 +1240,7 @@ const SIMPLIFICATIONS = [
  'La xarxa de distribució de fibra es mostra com un sol cable multifibra. Configuració escollida: empalmament a la caixa de segregació de cada planta i fibres en pas per a les altres plantes.',
  'La xarxa comuna de parells segueix l\'opció de cables de parells del RD 346/2011 (mànega multiparell i regletes), la més habitual en edificis existents; la xarxa interior és de parells trenats.',
  'No es representa la xarxa de distribució i dispersió coaxial de TBA (es considera que no hi ha operador de cable: el tub de la canalització secundària queda amb fil guia). Sí que es representa la xarxa interior coaxial de TBA fins al PAU + repartidor 2D del registre de terminació de xarxa, amb l\'entrada tancada amb una càrrega de 75 Ω. No es representa la xarxa d\'accés sense fils (SAI). La presa de terra i l\'alimentació elèctrica només es detallen al RITS.',
- 'Els envans interiors es mostren a mitja alçada per veure l\'interior. El RITI es representa tancat amb dues portes abatibles, com un armari. El RITS és un recinte d\'obra amb porta metàl·lica; el sostre i la paret frontal es poden retirar des del panell «Configuració del RITS».',
+ 'Els envans interiors es mostren opacs fins a mitja alçada i translúcids fins al sostre, per veure l\'interior i la franja alta de tubs de coaxial que hi van encastats. Els tubs interiors de dades i de fibra es dibuixen esquemàticament arran de terra, no encastats. El RITI es representa tancat amb dues portes abatibles, com un armari. El RITS és un recinte d\'obra amb porta metàl·lica; el sostre i la paret frontal es poden retirar des del panell «Configuració del RITS».',
  'RITS: el recinte, els equips, els connectors i els cables de dins són a escala real (mides dels catàlegs del fabricant). Els equips són exemples comercials documentats (Televes), no una recomanació; les formes dels connectors i les posicions dels ports són aproximades.',
  'RITS: els colors dels cables i tubs són els d\'una instal·lació real habitual (exterior PE negre, interior PVC blanc, corrugat negre, tub elèctric gris); és una tria de representació, no una obligació. Fora del RITS els cables tornen al codi de colors didàctic de la llegenda.',
  'RITS: els canals dels amplificadors monocanal (23, 26, 27, 29, 32, 34, 36, 38, 40 i 45) són d\'exemple. Els ponts F de 48 mm (ref. 5074) uneixen en Z l\'entrada o sortida superior d\'un mòdul amb la inferior del mòdul de la dreta; l\'ordre exacte s\'ha de verificar al manual d\'instal·lació.',

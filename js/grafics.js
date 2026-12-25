@@ -376,10 +376,13 @@ function ppInit(){
   const Z=`uniform sampler2D tDepth; uniform vec4 uP; uniform vec2 uNF;
     float vz(vec2 uv){ return uNF.x*uNF.y/(uNF.y-texture2D(tDepth,uv).r*(uNF.y-uNF.x)); }
     vec3 vp(vec2 uv){ float z=vz(uv); return vec3((uv*2.0-1.0+uP.zw)*z/uP.xy,-z); }`;
+  /* tq(): centre del píxel de profunditat. A mitja resolució vUv cau just entre dos píxels i, sense centrar-lo, l'arrodoniment
+     tria l'un o l'altre segons la fila: el terra es feia ombra ell mateix i sortien franges horitzontals */
   PP.ao=fsMat(`varying vec2 vUv; ${Z} uniform vec2 uTx; uniform float uK;
+    vec2 tq(vec2 uv){ return (clamp(floor(uv/uTx),vec2(0.0),floor(1.0/uTx+0.5)-1.0)+0.5)*uTx; }
     void main(){
-      float d0=texture2D(tDepth,vUv).r; if(d0>=0.9999999){ gl_FragColor=vec4(1.0,1e4,0.0,1.0); return; }
-      vec3 P=vp(vUv), a=vp(vUv+vec2(uTx.x,0.0))-P, b=P-vp(vUv-vec2(uTx.x,0.0)), c=vp(vUv+vec2(0.0,uTx.y))-P, d=P-vp(vUv-vec2(0.0,uTx.y));
+      vec2 u0=tq(vUv+uTx*0.25); float d0=texture2D(tDepth,u0).r; if(d0>=0.9999999){ gl_FragColor=vec4(1.0,1e4,0.0,1.0); return; }
+      vec3 P=vp(u0), a=vp(u0+vec2(uTx.x,0.0))-P, b=P-vp(u0-vec2(uTx.x,0.0)), c=vp(u0+vec2(0.0,uTx.y))-P, d=P-vp(u0-vec2(0.0,uTx.y));
       vec3 N=normalize(cross(abs(a.z)<abs(b.z)?a:b, abs(c.z)<abs(d.z)?c:d)), Vv=normalize(-P);
       float z=-P.z, R=min(z*0.085,1.35); P+=N*z*0.0012;
       vec2 px=gl_FragCoord.xy+uK*5.588238; float n1=fract(52.9829189*fract(dot(px,vec2(0.06711056,0.00583715)))), n2=fract(n1*7.31+uK*0.618034);
@@ -388,7 +391,7 @@ function ppInit(){
         float ph=(float(s)+n1)*3.14159265/float(SL); vec2 dr=vec2(cos(ph),sin(ph)); vec3 D=vec3(dr,0.0), oD=D-dot(D,Vv)*Vv, ax=normalize(cross(D,Vv));
         vec3 pn=N-ax*dot(N,ax); float l=length(pn), cn=clamp(dot(pn,Vv)/max(l,1e-4),-1.0,1.0), n=sign(dot(oD,pn))*acos(cn);
         for(int e=0;e<2;e++){ float sg=e==0?-1.0:1.0, lo=cos(n+sg*1.5707963), hc=lo;
-          for(int j=0;j<ST;j++){ float t=(float(j)+n2)/float(ST); t=t*t+0.012; vec3 S=vp(vUv+sg*dr*sc*t)-P; float L=length(S); hc=max(hc,mix(lo,dot(S/L,Vv),clamp(1.25-L*L/(R*R)*1.25,0.0,1.0))); }
+          for(int j=0;j<ST;j++){ float t=(float(j)+n2)/float(ST); t=t*t+0.012; vec3 S=vp(tq(u0+sg*dr*sc*t))-P; float L=length(S); hc=max(hc,mix(lo,dot(S/L,Vv),clamp(1.25-L*L/(R*R)*1.25,0.0,1.0))); }
           float h=n+clamp(sg*acos(clamp(hc,-1.0,1.0))-n,-1.5707963,1.5707963);
           vis+=l*(cn+2.0*h*sin(n)-cos(2.0*h-n))*0.25; }
       }

@@ -108,6 +108,8 @@ Bloque «RENDIMENT» antes de `loop()` en `js/app.js`:
   `baixa` no usa posprocesado ni sombras; `baixa` y `mitjana` ponen la clase `lite` (sin desenfoque en la interfaz).
 - `gfxPatch` es el `onBeforeCompile` de todos los materiales: un material nuevo ya recibe sombras en cascada, lámparas de sala
   (`GFX_ROOMS`), farolas y niebla. No añadas `THREE.Light` a la escena sin necesidad.
+- El AO va a media resolución en pantallas HiDPI: lee siempre la profundidad en el **centro del píxel** (`tq()` en `PP.ao`). Con `vUv`
+  directo, la muestra cae entre dos píxeles y salen franjas horizontales según el alto de la ventana.
 - **No actives `logarithmicDepthBuffer`**: anula el descarte temprano y casi dobla el coste. La precisión sale de `gfxNear()`,
   que ajusta el plano cercano a la distancia de trabajo.
 - Si cambias geometría visible o puertas, llama a `gfxShadowsDirty()` (`applyVisibility()` y `shadowRefresh()` ya lo hacen).

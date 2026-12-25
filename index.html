@@ -3,26 +3,25 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0B2A34">
 <title>ICT · Explora l'edifici</title>
 <link rel="stylesheet" href="css/ict.css">
 </head>
 <body>
 <div class="app">
 <header>
- <h1>ICT · Explora l'edifici<small>Infraestructura comuna de telecomunicacions · Instal·lacions de Telecomunicacions (grau mitjà)</small></h1>
+ <h1 class="brand"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21V5M7 5h10M8.5 9h7M12 15H5v6M12 15h7v6"/></svg><span>Explora la ICT<small>Infraestructura comuna de telecomunicacions · Instal·lacions de Telecomunicacions (grau mitjà)</small></span></h1>
  <nav class="seg model" aria-label="Model">
   <a href="index.html" aria-current="page" title="Edifici plurifamiliar: RITI a la planta baixa i RITS a la coberta">Edifici</a>
   <a href="cases.html" title="Conjunt de cases adossades amb un recinte únic (RITU)">Cases adossades</a>
  </nav>
+ <div class="spacer"></div>
  <div class="seg" role="group" aria-label="Mode d'aprenentatge">
   <button data-learn="free" aria-pressed="true">Exploració lliure</button>
   <button data-learn="quiz" aria-pressed="false">Comprova què has après</button>
  </div>
- <div class="hgroup" role="group" aria-label="Panells">
-  <button id="btnLeft" aria-controls="left" aria-expanded="false">Elements</button>
-  <button id="btnRight" aria-controls="right" aria-expanded="false">Fitxa</button>
- </div>
  <div class="hgroup">
+  <button id="btnRight" aria-controls="right" aria-expanded="false">Fitxa</button>
   <button id="btnConcepts">Conceptes</button>
   <button id="btnAbout">Sobre el model</button>
   <button id="btnResetAll" title="Restableix la vista, les capes i l'estat inicial">Reiniciar</button>
@@ -37,10 +36,11 @@
   <div id="tip"></div>
   <div id="tl" class="ov">
    <div class="tlrow">
-    <button id="btnEye" class="ibtn sq" aria-label="Què es veu: capes, servei i opcions" aria-controls="eyePanel" aria-expanded="false" title="Què es veu (capes, servei i opcions)"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M1.5 12S5.5 5 12 5s10.5 7 10.5 7-4 7-10.5 7S1.5 12 1.5 12z" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12" r="3.2" fill="currentColor"/></svg></button>
-    <button id="vBack" class="ibtn sq" aria-label="Tornar a la vista anterior" title="Torna a la vista anterior (tecla Retrocés)" disabled><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M10 5l-7 7 7 7M3.5 12H21" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg><span id="backN" aria-hidden="true"></span></button>
-    <button id="btnViews" class="ibtn" aria-controls="viewMenu" aria-expanded="false" title="Vistes i plantes">Vistes <svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><path d="M2 4l4 4 4-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
-    <button id="btnHelp" class="ibtn sq" aria-label="Ajuda de navegació" title="Ajuda de navegació">?</button>
+    <button id="btnLeft" class="ibtn" aria-controls="left" aria-expanded="false" title="Llista i cerca d'elements"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 6h9M4 11h6M4 16h4"/><circle cx="15.5" cy="14.5" r="4"/><path d="M18.5 17.5L21 20"/></svg>Elements</button>
+    <button id="btnEye" class="ibtn" aria-label="Què es veu: capes, servei i opcions" aria-controls="eyePanel" aria-expanded="false" title="Què es veu (capes, servei i opcions)"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M1.5 12S5.5 5 12 5s10.5 7 10.5 7-4 7-10.5 7S1.5 12 1.5 12z" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12" r="3.2" fill="currentColor"/></svg>Capes</button>
+    <button id="vBack" class="ibtn" aria-label="Tornar a la vista anterior" title="Torna a la vista anterior (tecla Retrocés)" disabled><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M10 5l-7 7 7 7M3.5 12H21" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>Tornar<span id="backN" aria-hidden="true"></span></button>
+    <button id="btnViews" class="ibtn" aria-controls="viewMenu" aria-expanded="false" title="Vistes i plantes"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M3 8h4l2-3h6l2 3h4v11H3z"/><circle cx="12" cy="13" r="3.5"/></svg>Vistes</button>
+    <button id="btnHelp" class="ibtn" aria-label="Ajuda de navegació" title="Ajuda de navegació"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M8.5 9a3.5 3.5 0 1 1 5 3.2c-1 .5-1.5 1.2-1.5 2.3M12 18.5v.1"/></svg>Ajuda</button>
    </div>
    <div class="statusChip" id="statusChip" aria-live="polite"></div>
   </div>
@@ -55,7 +55,7 @@
     </select></label></div>
     <div class="frow"><label>Planta <select id="selFloor" aria-label="Planta"><option value="-1">Soterrani</option><option value="0">PB</option><option value="1">1a</option><option value="2" selected>2a</option><option value="3">3a</option><option value="4">4a</option><option value="5">Coberta</option></select></label>
      <label>Habitatge <select id="selUnit" aria-label="Habitatge"><option value="A" selected>A</option><option value="B">B</option><option value="C">C</option><option value="D">D</option></select></label></div>
-    <label id="transpWrap" class="slider hidden">Opacitat <input type="range" id="transp" min="0.05" max="0.8" step="0.05" value="0.25" aria-label="Opacitat de l'arquitectura"></label>
+    <label id="transpWrap" class="slider hidden">Opacitat <input type="range" id="transp" min="0.05" max="0.8" step="0.05" value="0.15" aria-label="Opacitat de l'arquitectura"></label>
    </fieldset>
    <fieldset><legend>Color dels cables</legend>
     <label class="opt"><input type="radio" name="colorBy" value="real" checked> Aspecte real (coaxial blanc i negre, fibra groga)</label>
@@ -71,7 +71,7 @@
     <label class="opt"><input type="checkbox" id="optOpenReg"> Obrir totes les tapes dels registres</label>
     <label class="opt"><input type="checkbox" id="optSat"> Recepció per satèl·lit (parabòlica i LNB)</label>
     <label class="opt"><input type="checkbox" id="optReduced"> Reduir les animacions</label>
-    <label class="opt"><input type="checkbox" id="optLowQ"> Qualitat reduïda (ordinadors lents)</label>
+    <div class="frow"><label>Qualitat gràfica <select id="selQ" aria-label="Qualitat gràfica"><option value="auto">Automàtica</option><option value="ultra">Ultra</option><option value="alta">Alta</option><option value="mitjana">Mitjana</option><option value="baixa">Baixa (ordinadors lents)</option></select></label></div>
     <button id="btnCloseAll" style="margin-top:6px;width:100%">Tancar totes les portes i tapes</button>
    </fieldset>
   </div>
@@ -110,7 +110,7 @@
    <div class="flight-actions"><span id="flightTarget" hidden></span><button id="flightAction" hidden>Obrir</button><button id="flightExit">Torna a l’òrbita</button></div>
   </div>
   <span id="statusNav" class="sr-only" aria-live="polite"></span>
-  <div id="loading3d" role="status" hidden>Carregant l’escena 3D…</div>
+  <div id="loading3d" role="status"><svg viewBox="0 0 240 250" aria-hidden="true"><path class="plan" d="M70 40H190V200H70zM70 72H190M70 104H190M70 136H190M70 168H190M118 40V200M142 40V200M108 40V22H152V40M100 22V4M92 8H108M94 14H106M10 200H230M70 200V232H214V200M22 200V216H42V200"/><path class="fibre" pathLength="1" d="M4 208H84V188H130V152H176M130 152V120H84M130 120V88H176M130 88V56H84"/></svg><span class="ltxt">Carregant l’escena 3D…</span></div>
   <div class="note ov">Model didàctic simplificat: no és un projecte d'arquitectura ni de telecomunicacions. Alguns elements estan fora d'escala.</div>
 
   <div id="help" class="ov" role="dialog" aria-labelledby="helpT">
@@ -120,7 +120,9 @@
     <li><b>Doble clic</b> en una porta, armari o tapa: s'obre; un altre doble clic la tanca.</li>
     <li><b>Arrossegar</b>: girar · <b>roda o pinça</b>: zoom · <b>botó dret o dos dits</b>: desplaçar.</li>
     <li><b>Vol lliure</b> a «Vistes»: clica el visor per mirar amb el ratolí. WASD o fletxes i roda per volar, Espai/C per pujar i baixar, Maj per afinar, E per obrir o tancar i Esc per pausar. Al comandament, A selecciona i X obre o tanca.</li>
-    <li><b>Ull</b>: què es veu i llegenda de colors · <b>Vistes</b>: plantes, habitatges i interior del RITS.</li>
+    <li><b>Barra de baix</b>: mode de visualització, <b>Senyal</b> (polsos que recorren els cables) i hora del dia.</li>
+    <li><b>Plantes</b> (a la dreta): aïlla una planta o tria un habitatge.</li>
+    <li><b>Capes</b>: què es veu, colors dels cables i qualitat gràfica · <b>Vistes</b>: punts de vista preparats.</li>
    </ul>
    <button id="helpOk" class="on">D'acord</button>
   </div>
@@ -153,8 +155,11 @@
 <script src="vendor/OrbitControls.js"></script>
 <script src="vendor/GLTFLoader.js"></script>
 <script src="js/dades.js"></script>
+<script src="js/grafics.js"></script>
+<script src="js/entorn.js"></script>
 <script src="js/app.js"></script>
 <script src="js/flight.js"></script>
+<script src="js/hud.js"></script>
 <script>init();</script>
 </body>
 </html>

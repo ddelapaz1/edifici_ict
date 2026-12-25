@@ -9,10 +9,10 @@ const yb = f => 3*f;
 
 /* ---------- Estat de la interfície ---------- */
 const S0 = () => ({learn:'free', mode:'oberta', floor:CFG.floor0, unitSide:CFG.side0, layers:{facana:true,estructura:true,recintes:true,registres:true,canalitzacions:true,xarxes:true,punts:true,equips:true,etiquetes:true},
-  svc:'all', colorBy:'real', allLabels:false, tubesSee:true, openRec:false, openReg:false, sat:true, transp:0.25,
+  svc:'all', colorBy:'real', allLabels:false, tubesSee:true, openRec:false, openReg:false, sat:true, transp:0.15,
   reduced: window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches, lowq:false,
   selected:null, hover:null, related:new Set(), openOv:new Map(), leaf:new Map(), openCanal:new Set(),
-  cut:true, cap:'A', ritsLook:'real', ritsLight:false, ritsRoof:false, ritsFront:false, ritsCut:false, ritsXray:false, ritsHl:null});
+  cut:true, hour:10.5, signal:false, cap:'A', ritsLook:'real', ritsLight:false, ritsRoof:false, ritsFront:false, ritsCut:false, ritsXray:false, ritsHl:null});
 let S = S0();
 function curUnit(){ return CFG.unitFloors.includes(S.floor) ? `${S.floor}${S.unitSide}` : null; }
 
@@ -43,10 +43,11 @@ function ictMesh(geo, color, elId, o={}){
   const opacity = o.opacity ?? 1;
   let mat;
   if(o.std) mat=new THREE.MeshStandardMaterial(Object.assign({color, envMapIntensity:0.75}, o.std, {transparent: opacity<1, opacity, depthWrite: opacity>=1}));
-  else mat=new THREE.MeshLambertMaterial({color, transparent: opacity<1, opacity, depthWrite: opacity>=1, map:o.map||null});
+  else mat=new THREE.MeshStandardMaterial({color, roughness:0.55, metalness:0, transparent: opacity<1, opacity, depthWrite: opacity>=1, map:o.map||null});
   const m=new THREE.Mesh(geo,mat);
   ud(m, Object.assign({kind:'ict', el:elId, base:color, baseOp:opacity}, o)); delete m.userData.map; delete m.userData.parent; if(o.std) m.userData.std=true;
-  if(o.cast) m.castShadow=true; if(o.rits) m.receiveShadow=true;
+  /* ombra pròpia (cs): tot el que és opac; gfxSunFrame() l'activa només si la peça es pot distingir al mapa d'ombres */
+  m.userData.cs=m.castShadow=opacity>=1 && !o.decal && !o.didOnly; m.receiveShadow=true;
   (o.parent||ROOT||scene).add(m); G.meshes.push(m); (G.byEl[elId] ||= []).push(m); if(SCOPE) SCOPE.meshes.push(m);
   if(o.lidOf) G.lids.push(m);
   return m;
@@ -1273,7 +1274,7 @@ function applyVisibility(){
     for(const m of G.meshes) m.visible = meshVisible(m);
     for(const l of G.refs) l.visible = (S.mode==='ict') || (S.mode==='planta' && l.userData.floor===S.floor);
     pickCache=null;
-    ritsVisibility(); landscapeVisibility(); applyMaterials();
+    ritsVisibility(); landscapeVisibility(); applyMaterials(); gfxMode(); gfxShadowsDirty();
   }
   $('#transpWrap').classList.toggle('hidden', S.mode!=='transp');
   updateStatus(); renderList(); needLabels=true;
@@ -1287,6 +1288,8 @@ function applyArchOpacity(){
   if(!sceneReady) return;
   const opacity=S.mode==='transp'?S.transp:1;
   for(const mat of AM.list) setOpacity(mat,opacity);
+  for(const m of G.arch) m.castShadow=!!m.userData.cs&&opacity>=1;
+  gfxShadowsDirty();
   invalidate();
 }
 function applyEmissive(m){
@@ -1482,7 +1485,7 @@ function flyTo(p,t){
   exitFlight();
   WHEEL.d=0;
   if(S.reduced){ camAnim=null; camera.position.copy(p); controls.target.copy(t); controls.update(); }
-  else camAnim={p0:camera.position.clone(), t0:controls.target.clone(), p1:p.clone(), t1:t.clone(), s:performance.now(), d:650};
+  else { const L=camera.position.distanceTo(p); camAnim={p0:camera.position.clone(), t0:controls.target.clone(), p1:p.clone(), t1:t.clone(), s:performance.now(), d:THREE.MathUtils.clamp(560+L*14,620,1150)}; }
   invalidate();
 }
 /* vistes predefinides (menú «Vistes»): cada canvi es desa a l'historial de «Tornar» */
@@ -1849,7 +1852,7 @@ function renderInfo(){
   if(!id){
     box.innerHTML = Q.active ? '' : `<div class="card"><h2>Benvingut/da</h2>
     ${CFG.welcome || `<p>Aquest model mostra la <b>ICT</b> (infraestructura comuna de telecomunicacions) d'un edifici amb soterrani d'aparcament, planta baixa amb vestíbul i botiga, i quatre plantes amb quatre habitatges per planta (A, B, C i D: 16 habitatges).</p>`}
-    <p><b>Com començar:</b></p><ol class="small"><li>Fes clic en un element de l'escena: se selecciona i la càmera s'hi apropa. El botó <b>◀</b> torna a la vista anterior.</li><li>Fes <b>doble clic</b> en una porta, un armari o una tapa per obrir-la; torna-hi a fer doble clic per tancar-la.</li><li>Amb la icona de l'<b>ull</b> tries què es veu (per exemple, treure la façana) i hi tens la llegenda de colors; amb <b>Vistes</b> vas a una planta, a ${MODEL==='cases'?'una casa':'un habitatge'} o a l'interior del ${CFG.rits}.</li><li>Quan acabis d'explorar, posa't a prova amb <b>Comprova què has après</b>.</li></ol>
+    <p><b>Com començar:</b></p><ol class="small"><li>Fes clic en un element de l'escena: se selecciona i la càmera s'hi apropa. El botó <b>◀</b> torna a la vista anterior.</li><li>Fes <b>doble clic</b> en una porta, un armari o una tapa per obrir-la; torna-hi a fer doble clic per tancar-la.</li><li>Amb la <b>barra de baix</b> canvies el mode de visualització, actives el senyal i tries l'hora del dia; a <b>Capes</b> tries què es veu i hi tens la llegenda de colors; amb <b>Vistes</b> vas a una planta, a ${MODEL==='cases'?'una casa':'un habitatge'} o a l'interior del ${CFG.rits}.</li><li>Quan acabis d'explorar, posa't a prova amb <b>Comprova què has après</b>.</li></ol>
     <p class="small muted">Famílies: 〰 xarxes (cables) · ◯ canalitzacions (tubs) · ▣ recintes i registres (locals i caixes) · ● punts de connexió i equips.</p></div>`;
     return;
   }
@@ -1908,9 +1911,9 @@ function syncControls(){
   const sv=$(`input[name=svc][value=${S.svc}]`); if(sv) sv.checked=true;
   $(`input[name=colorBy][value=${S.colorBy}]`).checked=true;
   $('#optAllLabels').checked=S.allLabels; $('#optTubes').checked=S.tubesSee; $('#optOpenRec').checked=S.openRec; $('#optOpenReg').checked=S.openReg;
-  $('#optSat').checked=S.sat; if($('#optCut')) $('#optCut').checked=S.cut; $('#optReduced').checked=S.reduced; $('#optLowQ').checked=S.lowq; $('#transp').value=S.transp; $('#optNav').checked=NAV.on;
+  $('#optSat').checked=S.sat; if($('#optCut')) $('#optCut').checked=S.cut; $('#optReduced').checked=S.reduced; $('#selQ').value=GFX.pick; $('#selQ').options[0].textContent=`Automàtica (${GFX_TIERS[GFX.auto||'alta'].name.toLowerCase()})`; $('#transp').value=S.transp; $('#optNav').checked=NAV.on;
   $('#homeFloor').value=String(curUnit()?S.floor:CFG.floor0); $('#homeUnit').value=S.unitSide;
-  renderLegend();
+  renderLegend(); hudSync();
 }
 function updateStatus(){
   const names={oberta:S.layers.facana?CFG.whole:'Façana oberta',transp:'Transparència',ict:'Només ICT',planta:'Planta aïllada',habitatge:CFG.homeMode||'Habitatge detallat'};
@@ -1921,6 +1924,7 @@ function updateStatus(){
   if(S.selected) t+=` · ${esc(EL[S.selected].sigla||EL[S.selected].name)}`;
   $('#statusChip').innerHTML=t;
   const eye=$('#btnEye'); if(eye){ const def=S0(); const diff=Object.keys(def.layers).some(k=>def.layers[k]!==S.layers[k]) || S.svc!=='all'; eye.classList.toggle('mod',diff); }
+  hudSync();
 }
 function renderLegend(){
   const by=S.colorBy;
@@ -1936,8 +1940,8 @@ function renderLegend(){
 function resetView(){ const v=VIEWS.start(); flyTo(v.p,v.t); }
 function resetAll(){
   Q.active=false; NAV.stack=[]; pendingView=null; hideLeafChip(); setLiftFloor(0);
-  const keep=S.reduced; S=S0(); S.reduced=keep; if(sceneReady && CAPBUILT!==S.cap){ clearScope(); withRoot(RITS_ROOT,()=>buildCapVariant(S.cap)); } if(RG.spot) RG.spot.intensity=0;
-  applyQuality();
+  const {reduced,lowq}=S; S=S0(); S.reduced=reduced; S.lowq=lowq; if(sceneReady && CAPBUILT!==S.cap){ clearScope(); withRoot(RITS_ROOT,()=>buildCapVariant(S.cap)); } if(RG.spot) RG.spot.intensity=0;
+  applyQuality(); gfxHour(); setSignal(false);
   setLearn('free'); syncControls(); applyVisibility(); select(null); resetView(); setPanel('eye',false); setPanel('views',false);
   for(const w of ['left','right']) openDrawer(w,false); navUI();
 }
@@ -2088,11 +2092,11 @@ const DRW={left:'#btnLeft', right:'#btnRight'};
 function drawerCover(){
   const c={l:0,r:0,b:0}; const W=$('#view3d').clientWidth;
   for(const w of ['left','right']){ const el=$('#'+w); if(!el.classList.contains('open')) continue;
-    if(innerWidth<=760) c.b=Math.max(c.b, el.offsetHeight); else if(w==='left') c.l=el.offsetWidth; else c.r=el.offsetWidth; }
+    if(innerWidth<=760) c.b=Math.max(c.b, el.offsetHeight); else if(w==='left') c.l=el.offsetWidth+28; else c.r=el.offsetWidth+28; }
   c.l=Math.min(c.l,W*0.5); c.r=Math.min(c.r,W*0.5); return c;
 }
 /* fracció visible de l'escena (per calcular la distància d'enquadrament) */
-function visArea(){ const el=$('#view3d'), W=el.clientWidth||1, H=el.clientHeight||1, c=drawerCover(); return {x:Math.max(0.3,(W-c.l-c.r)/W), y:Math.max(0.3,(H-c.b)/H)}; }
+function visArea(){ const el=$('#view3d'), W=el.clientWidth||1, H=el.clientHeight||1, c=drawerCover(); return {x:Math.max(0.3,(W-c.l-c.r)/W), y:Math.max(0.3,(H-c.b-(innerWidth>760?110:0))/H)}; }   // la capçalera i la barra de modes també tapen
 function visFrac(){ const v=visArea(); return Math.min(v.x,v.y); }
 /* desplaça el centre de projecció cap a la part visible: l'element enquadrat no queda sota la fitxa */
 const VOFF={x:0,y:0,tx:0,ty:0};
@@ -2158,7 +2162,7 @@ function bindEvents(){
   $('#optSat').onchange=e=>{ S.sat=e.target.checked; applyVisibility(); };
   if($('#optCut')) $('#optCut').onchange=e=>{ S.cut=e.target.checked; applyVisibility(); };
   $('#optReduced').onchange=e=>{ S.reduced=e.target.checked; };
-  $('#optLowQ').onchange=e=>{ S.lowq=e.target.checked; applyQuality(); };
+  $('#selQ').onchange=e=>gfxSetTier(e.target.value);
   $('#selMode').onchange=e=>setMode(e.target.value);
   $('#transp').oninput=e=>{ S.transp=+e.target.value; applyArchOpacity(); };
   $('#selFloor').onchange=e=>{ navPush(); S.floor=+e.target.value; if(S.mode==='habitatge' && !curUnit()) S.mode='planta'; if(S.mode!=='habitatge') S.mode='planta'; syncControls(); applyVisibility(); setView(S.mode==='habitatge'?'home':'floor',{noPush:true}); };
@@ -2227,7 +2231,8 @@ function onResize(){
 }
 function applyQuality(){
   if(!renderer) return;
-  const ratio=S.lowq?1:Math.min(devicePixelRatio,2);
+  const ratio=gfxPixelRatio(); $('.app').classList.toggle('lite',GFX.tier==='baixa'||GFX.tier==='mitjana');   // sense vidre desenfocat
+  gfxQuality();
   if(renderer.getPixelRatio()!==ratio){ renderer.setPixelRatio(ratio); onResize(); }
   shadowRefresh();
 }
@@ -2235,17 +2240,13 @@ function initGL(){
   try{
     const c=document.createElement('canvas'); const ok=!!(window.WebGLRenderingContext && (c.getContext('webgl2')||c.getContext('webgl')));
     if(!ok) throw new Error('sense WebGL');
-    renderer=new THREE.WebGLRenderer({antialias:true, logarithmicDepthBuffer:true});
+    renderer=new THREE.WebGLRenderer({antialias:true, powerPreference:'high-performance'});
   }catch(err){ renderer=null; $('#nogl').style.display='flex'; $('#help').classList.add('hidden'); return false; }
-  renderer.setPixelRatio(Math.min(devicePixelRatio,2));
   renderer.domElement.tabIndex=0; renderer.domElement.setAttribute('aria-label',CFG.sceneLabel+'. Usa la llista d\'elements per seleccionar amb el teclat.');
   $('#view3d').prepend(renderer.domElement);
-  renderer.shadowMap.enabled=false; renderer.shadowMap.type=THREE.PCFSoftShadowMap; renderer.shadowMap.autoUpdate=false;
-  scene=new THREE.Scene(); scene.background=new THREE.Color(0xEEF2F6); scene.matrixWorldAutoUpdate=false;   // ho fa cullBegin()
-  camera=new THREE.PerspectiveCamera(42,1,0.01,400);
-  scene.add(new THREE.HemisphereLight(0xffffff,0xB8B4AC,2.1));
-  const dl=new THREE.DirectionalLight(0xffffff,1.9); dl.position.set(18,30,22); scene.add(dl);
-  const dl2=new THREE.DirectionalLight(0xffffff,0.7); dl2.position.set(-20,10,-15); scene.add(dl2);
+  scene=new THREE.Scene(); scene.matrixWorldAutoUpdate=false;   // ho fa cullBegin()
+  camera=new THREE.PerspectiveCamera(42,1,0.01,3200);
+  gfxInit(); renderer.setPixelRatio(gfxPixelRatio());   // cel, sol, ombres i postprocés: js/grafics.js
   controls=new OrbitControls(camera, renderer.domElement);
   controls.enableDamping=true; controls.dampingFactor=0.12; controls.minDistance=0.06; controls.maxDistance=80; controls.zoomToCursor=true; controls.zoomSpeed=1.1; controls.rotateSpeed=0.8;
   controls.maxPolarAngle=Math.PI*0.495; controls.screenSpacePanning=true;
@@ -2259,7 +2260,7 @@ function initGL(){
   cv.addEventListener('pointerdown',onPointerDown); cv.addEventListener('pointermove',onPointerMove);
   cv.addEventListener('pointerup',onPointerUp); cv.addEventListener('pointerleave',()=>{ hoverQueued=null; setHover(null); });
   cv.addEventListener('pointercancel',()=>{ down=null; hoverQueued=null; setHover(null); });
-  cv.addEventListener('webglcontextrestored',()=>{ SEL_GLOW.w=0; invalidate(); });
+  cv.addEventListener('webglcontextrestored',()=>{ SEL_GLOW.w=0; GFX.envStudio=null; gfxFreeTargets(); gfxHour(); invalidate(); });
   bindFlight(cv);
   addEventListener('resize',onResize); new ResizeObserver(onResize).observe($('#view3d'));
   return true;
@@ -2333,7 +2334,7 @@ function loop(now){
   let moving=false;
   try{
     if(document.hidden) return;
-    if(camAnim){ const u=THREE.MathUtils.clamp((now-camAnim.s)/camAnim.d,0,1), k=u<0.5?2*u*u:1-Math.pow(-2*u+2,2)/2;
+    if(camAnim){ const u=THREE.MathUtils.clamp((now-camAnim.s)/camAnim.d,0,1), k=u*u*u*(u*(u*6-15)+10);
       camera.position.lerpVectors(camAnim.p0,camAnim.p1,k); controls.target.lerpVectors(camAnim.t0,camAnim.t1,k); if(u>=1) camAnim=null; }
     let cameraMoving;
     if(FLIGHT.enabled) cameraMoving=flightTick(dt);
@@ -2346,15 +2347,18 @@ function loop(now){
     const cameraChanged=!_vm.equals(camera.matrixWorld)||!_pm.equals(camera.projectionMatrix);
     if(cameraChanged){ _vm.copy(camera.matrixWorld); _pm.copy(camera.projectionMatrix); }
     moving=cameraMoving||leafMoving||camAnim||WHEEL.d||viewOffsetMoving();
-    if(!dirty&&!cameraChanged&&!leafMoving&&!needLabels) return;
+    const changed=dirty||cameraChanged||leafMoving||needLabels;
+    if(!changed&&!gfxPending()) return;                         // res no ha canviat i la imatge ja està refinada
     dirty=false;
-    if(needLabels) rebuildLabels();
-    placeLabels();
-    try{ cullBegin(); renderer.render(scene,camera); renderSelGlow(); }finally{ cullEnd(); }
-    queueFlightAim();
+    if(GFX.anim) GU.uTime.value+=dt;
+    if(leafMoving) gfxShadowsDirty();
+    if(changed){ if(needLabels) rebuildLabels(); placeLabels(); }
+    gfxPace(dt*1000,changed&&moving);
+    try{ gfxFrame(changed); }finally{ cullEnd(); }
+    if(changed) queueFlightAim();
   }finally{
     frameRequest=0;
-    if(moving||dirty) requestFrame();
+    if(moving||dirty||gfxPending()) requestFrame();
     if(!frameRequest) lastFrame=0;
   }
 }
@@ -2388,6 +2392,8 @@ const FINISHES={
   pavers:{size:[2.4,1.6], detail:[8,8,54,54], relief:0.003, roughness:0.86, tone:18, joints:4},
   clay:{size:[1.2,0.9], detail:[7,5,46,46], relief:0.0018, roughness:0.79, tone:18},
   grass:{size:[5,5], detail:[14,16,110,112], relief:0.004, roughness:0.99, tone:17},
+  hedge:{size:[0.9,0.9], detail:[30,30,84,84], relief:0.03, roughness:0.95, tone:62},
+  fabric:{size:[0.16,0.16], detail:[4,4,64,64], relief:0.0012, roughness:0.96, tone:16},
   wood:{size:[0.62,2.2], detail:[18,3,112,9], relief:0.0008, roughness:0.57, tone:28}
 };
 const FINISH_MATS={};
@@ -2422,7 +2428,12 @@ function surfaceFinish(kind){
   };
   return FINISH_MATS[kind]={map:texture(color,true),bumpMap:texture(height,false),bumpScale:relief,roughness};
 }
-function archFinish(color,kind){ return new THREE.MeshStandardMaterial({color,...surfaceFinish(kind)}); }
+function archFinish(color,kind){ const m=new THREE.MeshStandardMaterial({color,...surfaceFinish(kind)}); m.defines.GFX_MACRO=kind==='grass'?2:1; return m; }   // GFX_MACRO: variació de to a gran escala
+/* material llis d'arquitectura i mobiliari; r: rugositat, m: metal·licitat */
+function archPlain(color,o={}){ return new THREE.MeshStandardMaterial(Object.assign({color, roughness:0.72, metalness:0},o)); }
+function archMetal(color,r=0.42,m=0.75){ return archPlain(color,{roughness:r, metalness:m}); }
+/* vidre: transparent, amb els reflexos sencers (GFX_GLASS, js/grafics.js) */
+function archGlass(color,opacity){ const m=archPlain(color,{transparent:true, opacity, depthWrite:false, roughness:0.04, envMapIntensity:1.25}); m.defines.GFX_GLASS=1; return m; }
 /* Projecció en metres abans de fusionar peces, amb les juntes alineades entre caixes veïnes. */
 function surfaceUV(g,x=0,y=0,z=0){
   const {position:p,normal:n,uv}=g.attributes;
@@ -2434,16 +2445,15 @@ function surfaceUV(g,x=0,y=0,z=0){
   }
 }
 function archMats(){
-  const L = (c,o={}) => new THREE.MeshLambertMaterial(Object.assign({color:c}, o));
-  const F=archFinish;
+  const L=archPlain, F=archFinish, K=archMetal;
   AM.wall=F(0xEDE8DF,'plaster'); AM.wallIn=L(0xF6F3EE); AM.facade=F(0xE7DCCB,'plaster'); AM.facade2=F(0xC98F6B,'plaster'); AM.slab=F(0xD9D5CE,'concrete'); AM.roof=F(0xC9C4BB,'concrete');
   AM.edge=F(0xB9B2A6,'concrete'); AM.plinth=F(0xA8A39A,'concrete');
-  AM.glass=L(0x8FB3CF,{transparent:true, opacity:0.42, depthWrite:false}); AM.glassRail=L(0xA9C9DC,{transparent:true, opacity:0.32, depthWrite:false});
-  AM.frame=L(0x4A4F55); AM.rail=L(0x5B6168); AM.stair=L(0xCFCAC2); AM.stairEdge=L(0xB2ABA0); AM.furn=L(0xC8B79E); AM.furn2=L(0x9DB4C8); AM.furn2b=L(0xB9CBDA); AM.furn3=L(0x7E9A6E);
+  AM.glass=archGlass(0x6E8C9C,0.26); AM.glassRail=archGlass(0x9CC0CC,0.20);
+  AM.frame=K(0x3F444A,0.45,0.55); AM.rail=K(0x5B6168,0.38,0.8); AM.stair=L(0xCFCAC2); AM.stairEdge=L(0xB2ABA0); AM.furn=F(0xCBB391,'wood'); AM.furn2=F(0x8FA9C0,'fabric'); AM.furn2b=F(0xB4C7D7,'fabric'); AM.furn3=L(0x6C8C5B,{roughness:0.9});
   AM.ground=F(0xB2C59C,'grass'); AM.side=F(0xCFCCC6,'pavers'); AM.street=F(0x8E9196,'asphalt'); AM.soil=F(0x8B6B4A,'asphalt'); AM.found=F(0xB8B2A8,'concrete');
-  AM.park=F(0x9EA2A6,'concrete'); AM.line=L(0xF4F4F0); AM.lineY=L(0xE8C547); AM.concrete=F(0xB7B5B0,'concrete'); AM.door=F(0x9A7A58,'wood'); AM.doorM=L(0x8E979F); AM.liftDoor=L(0xA9B1B8);
-  AM.car1=L(0x3F6FB5); AM.car2=L(0xB8433A); AM.car3=L(0xD9D9D4); AM.car4=L(0x3E4348); AM.tyre=L(0x222222);
-  AM.carV=new THREE.MeshPhongMaterial({vertexColors:true, shininess:40, specular:0x1E1E1E});   // cotxes (colors per vèrtex)
+  AM.park=F(0x9EA2A6,'concrete'); AM.line=L(0xF4F4F0); AM.lineY=L(0xE8C547); AM.concrete=F(0xB7B5B0,'concrete'); AM.door=F(0x9A7A58,'wood'); AM.doorM=K(0x8E979F,0.5,0.5); AM.liftDoor=K(0xB9C0C6,0.34,0.85);
+  AM.car1=L(0x3F6FB5); AM.car2=L(0xB8433A); AM.car3=L(0xD9D9D4); AM.car4=L(0x3E4348); AM.tyre=L(0x222222,{roughness:0.95});
+  AM.carV=new THREE.MeshPhysicalMaterial({vertexColors:true, roughness:0.42, metalness:0.12, clearcoat:1, clearcoatRoughness:0.05});   // cotxes (colors per vèrtex)
   AM.shop=F(0xEFE6D2,'plaster'); AM.shelf=F(0xB98B5E,'wood'); AM.awning=L(0x2F8A5B); AM.tile=L(0xD8CDBB); AM.lobby=F(0xE2DBD0,'tile'); AM.shopFloor=F(0xD8CDBB,'tile');
   AM.fridgeLight=L(0xF6FAFF,{emissive:0xC8DCFF});
   /* textura de la llauna de beguda energètica (models/llauna_monki.jpg; reserva procedural si s'obre amb file://) */
@@ -2495,7 +2505,9 @@ function flushArch(){
   }
   ARCHQ.clear();
 }
-function addArch(mesh, o){ ud(mesh, Object.assign({kind:'arch'}, o)); scene.add(mesh); G.arch.push(mesh); return mesh; }
+/* ombres de l'arquitectura: en fa tot menys els vidres, els rètols i les línies pintades */
+function archShadow(m){ const t=m.material; m.userData.cs=m.castShadow=!m.userData.sign && !t.transparent && t!==AM.line && t!==AM.lineY; m.receiveShadow=true; }
+function addArch(mesh, o){ ud(mesh, Object.assign({kind:'arch'}, o)); archShadow(mesh); scene.add(mesh); G.arch.push(mesh); return mesh; }
 
 /* ---------- cotxes d'exemple: quatre models procedurals amb les mides reals de catàleg ----------
    Carrosseria: perfil lateral superior (top) i inferior (bot) en [x, y] (morro a +x, origen al centre a terra), passos de
@@ -2710,7 +2722,7 @@ function textPlane(lines, w, h, pos, normal, o={}){
   g.fillStyle=o.fg||'#2C2C2B'; g.textAlign='center'; g.textBaseline='middle';
   const fs=o.size||Math.round(Hh/(lines.length+0.6)); lines.forEach((t,i)=>{ g.font=`${i===0&&o.bold!==false?'700 ':''}${i===0?fs:Math.round(fs*0.62)}px Arial, sans-serif`; g.fillText(t,W/2,Hh*(i+0.8)/(lines.length+0.6)); });
   const tex=new THREE.CanvasTexture(c); tex.anisotropy=4; if(THREE.SRGBColorSpace) tex.colorSpace=THREE.SRGBColorSpace;
-  const m=new THREE.Mesh(new THREE.PlaneGeometry(w,h), new THREE.MeshBasicMaterial({map:tex, toneMapped:false}));
+  const m=new THREE.Mesh(new THREE.PlaneGeometry(w,h), new THREE.MeshStandardMaterial({map:tex, roughness:0.55, emissive:0xffffff, emissiveMap:tex, emissiveIntensity:0.12}));
   m.position.copy(pos); m.lookAt(pos.clone().add(normal)); return addArch(m, Object.assign({sign:true}, o.flags||{}));
 }
 
@@ -2796,63 +2808,29 @@ function buildGround(){
   aBoxB(8.3,12.1,-0.02,0.005,5.0,8.5,AM.lineY,Gd);
 }
 
-/* ---------- PAISATGE DE FONS: cel amb núvols i muntanyes (panorama generat) i plana fins a l'horitzó ----------
-   El panorama és una textura equirectangular dibuixada amb canvas (sense imatges externes). La plana i el tram de carrer
-   allargat s'esvaeixen amb boira llunyana del mateix color que l'horitzó del panorama. En el mode «Només ICT» es manté
-   el fons llis. */
-const BG_PLAIN=new THREE.Color(0xEEF2F6), HORIZ=0xD6E0D8;
-let SKY_TEX=null, FOG=null, MOUNTS=null;
+/* ---------- PAISATGE DE FONS ----------
+   El cel, la boira i la llum són a js/grafics.js; el relleu, els arbres, la gespa i els fanals, a js/entorn.js. Aquí hi ha
+   només la plana i el carrer que allarguen el terreny del model. */
+let FOG=null;
 function rng(seed){ return ()=>{ seed|=0; seed=seed+0x6D2B79F5|0; let t=Math.imul(seed^seed>>>15,1|seed); t=t+Math.imul(t^t>>>7,61|t)^t; return ((t^t>>>14)>>>0)/4294967296; }; }
-function skyTexture(){
-  const W=2048, H=1024, HZ=H/2, R=rng(7), c=document.createElement('canvas'); c.width=W; c.height=H; const g=c.getContext('2d');
-  const hex=n=>'#'+n.toString(16).padStart(6,'0');
-  /* cel i terra llunyana */
-  let gr=g.createLinearGradient(0,0,0,HZ); gr.addColorStop(0,'#5E98D6'); gr.addColorStop(0.55,'#9CC3E8'); gr.addColorStop(1,'#DDE9F3');
-  g.fillStyle=gr; g.fillRect(0,0,W,HZ);
-  g.fillStyle=hex(HORIZ); g.fillRect(0,HZ,W,H-HZ);
-  /* núvols: grups d'el·lipses suaus; més amples a prop del zenit (compensa la deformació de la projecció) */
-  const puff=(x,y,rx,ry,a)=>{ for(const dx of [0,-W,W]){ const q=g.createRadialGradient(x+dx,y,0,x+dx,y,rx);
-      q.addColorStop(0,`rgba(255,255,255,${a})`); q.addColorStop(0.6,`rgba(250,251,253,${a*0.6})`); q.addColorStop(1,'rgba(255,255,255,0)');
-      g.save(); g.translate(x+dx,y); g.scale(1,ry/rx); g.translate(-(x+dx),-y); g.fillStyle=q; g.beginPath(); g.arc(x+dx,y,rx,0,7); g.fill(); g.restore(); } };
-  for(let i=0;i<46;i++){
-    const y=110+R()*330, el=(HZ-y)/HZ*Math.PI/2, k=Math.min(3,1/Math.cos(el)), sz=(0.35+0.65*(y-60)/400)*(26+R()*34);
-    const x=R()*W, n=6+Math.floor(R()*7);
-    for(let j=0;j<n;j++) puff(x+(R()-0.5)*sz*3.2*k, y+(R()-0.5)*sz*0.5, sz*(0.6+R()*0.7)*k, sz*(0.45+R()*0.35), 0.55+R()*0.3);
-  }
-  const t=new THREE.CanvasTexture(c); t.mapping=THREE.EquirectangularReflectionMapping; t.colorSpace=THREE.SRGBColorSpace;
-  t.generateMipmaps=false; t.minFilter=THREE.LinearFilter;          // sense mipmaps: evita la franja borrosa a la costura del panorama
-  return t;
-}
-/* serralades en 3D: tres anells (230–270 m) amb el perfil d'una suma de sinusoides periòdica; colors de boira, sense
-   il·luminació ni boira de l'escena; més altes darrere de l'edifici (−z) i amb neu a l'anell del fons */
-function buildMountains(){
-  const grp=new THREE.Group(), cH=new THREE.Color(HORIZ), white=new THREE.Color(0xF4F7FA);
-  for(const [seed,R,base,amp,rough,top,snow] of [[11,270,62,48,0.85,0x8FA4BE,true],[23,250,40,32,0.9,0x7E94A8,false],[37,230,18,15,1.0,0x718C7B,false]]){
-    const r=rng(seed), terms=[]; for(let k=1;k<=60;k++) terms.push([k, r()*Math.PI*2, Math.pow(k,-rough)*(0.6+r()*0.8)]);
-    const N=720, pos=[], col=[], idx=[], cT=new THREE.Color(top);
-    const H=[]; for(let i=0;i<=N;i++){ const u=i/N; let h=0; for(const [k,ph,a] of terms) h+=a*Math.sin(2*Math.PI*k*u+ph);
-      const env=0.5+0.5*Math.cos(2*Math.PI*(u-0.75)); H.push(Math.max(1.5,(base+h*amp*0.22)*(0.35+0.65*env))); }
-    const hmax=Math.max(...H);
-    /* tres files de vèrtexs: base (color de l'horitzó), 70 % de l'alçada (color de la serralada) i cim (neu als més alts) */
-    for(let i=0;i<=N;i++){ const a=i/N*Math.PI*2, x=Math.cos(a)*R, z=Math.sin(a)*R;
-      pos.push(x,-1,z, x,H[i]*0.7,z, x,H[i],z);
-      const c=snow && H[i]>hmax*0.78 ? cT.clone().lerp(white,Math.min(1,(H[i]/hmax-0.78)/0.1)) : cT;
-      col.push(cH.r,cH.g,cH.b, cT.r,cT.g,cT.b, c.r,c.g,c.b);
-      if(i<N) for(const r of [0,1]){ const b=i*3+r; idx.push(b,b+3,b+1, b+1,b+3,b+4); } }
-    const g=new THREE.BufferGeometry(); g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3)); g.setAttribute('color',new THREE.Float32BufferAttribute(col,3)); g.setIndex(idx);
-    grp.add(new THREE.Mesh(g,new THREE.MeshBasicMaterial({vertexColors:true, side:THREE.DoubleSide, fog:false})));
-  }
-  scene.add(grp); return grp;
-}
 function buildLandscape(){
-  SKY_TEX=skyTexture(); FOG=new THREE.Fog(HORIZ,110,290); MOUNTS=buildMountains();
-  const Gd={ground:true, floor:0}, F=320;
-  // plana al voltant del terreny i carrer allargat a banda i banda (s'esvaeixen amb la boira)
+  const Gd={ground:true, floor:0, noColl:true}, F=345;
+  // plana al voltant del terreny i carrer allargat a banda i banda
   aBoxB(-F,F,-0.32,-0.16,-F,-40,AM.ground,Gd); aBoxB(-F,F,-0.32,-0.16,30,F,AM.ground,Gd);
-  aBoxB(-F,-30,-0.32,-0.16,-40,8.5,AM.ground,Gd); aBoxB(30,F,-0.32,-0.16,-40,8.5,AM.ground,Gd);
+  aBoxB(-F,-30,-0.32,-0.16,-40,5,AM.ground,Gd); aBoxB(30,F,-0.32,-0.16,-40,5,AM.ground,Gd);
+  for(const s of [-1,1]) aBoxB(s*30,s*F,-0.16,0,5,8.5,AM.side,Gd);
   aBoxB(-F,-30,-0.32,-0.16,8.5,30,AM.street,Gd); aBoxB(30,F,-0.32,-0.16,8.5,30,AM.street,Gd);
+  // vorera i parc de l'altra banda, línies de la calçada
+  aBoxB(-F,F,-0.16,-0.02,22,25,AM.side,Gd); aBoxB(-F,F,-0.16,-0.06,25,30.2,AM.ground,Gd);
+  for(let x=-180;x<180;x+=5) aBoxB(x,x+2.6,-0.16,-0.150,15.6,15.75,AM.line,Gd);
+  for(const z of [10.9,19.6]) for(let x=-60;x<60;x+=5.5) if(!(z<12&&x>2&&x<14)) aBoxB(x,x+0.1,-0.16,-0.151,z<12?8.6:19.6,z<12?10.9:21.9,AM.line,Gd);
+  for(const [x,z,d,t,m] of [[-20.0,9.75,'+x','a4',AM.car4],[-14.5,9.75,'+x','corolla',AM.car3],[18.6,9.75,'+x','rav4',AM.car2],[-25.6,20.75,'-x','tesla',AM.car1],[-3.6,20.75,'-x','a4',AM.car3],[12.9,20.75,'-x','corolla',AM.car1]]) carModel(x,-0.16,z,d,t,m,Gd);
+  flushArch();
+  for(const [x,z,h] of [[-21,7.6,6.2],[-13.4,7.6,5.6],[17.2,7.6,5.8],[27,7.6,6.4],[-26,24,6.4],[-14,24,6],[4,24,5.6],[20,24,6.4],[33,24,6],[-14,-6,7.4],[-19,-15,8.4],[-12.5,-21,7],[17,-3,7],[22,-13,8.2],[16.4,-26,7.6],[-4,-29,8.4],[6,-33,7.4],[-24,-30,8.6],[27,-28,8.2],[-28,-4,7.8],[29,-6,7.4]]) plantTree(x,-0.16+(z>22?0.1:z>5?0.16:0),z,h);
+  entornBuild({zones:[[-24,-8.05,-26,4.9,-0.16],[12.5,24,-26,4.9,-0.16],[-8,12.4,-30,-22.3,-0.16],[-24,24,25.1,29.5,-0.06]], dens:26, avoid:(x,z)=>(z>1&&z<34)||(Math.abs(x)<34&&Math.abs(z+6)<40),
+    lamps:[[-35,-21,-7,7,21,35],8.15,8.9,5.3,0], floorY:-3.4});
 }
-function landscapeVisibility(){ if(!scene || !SKY_TEX) return; const on=S.mode!=='ict'; scene.background = on ? SKY_TEX : BG_PLAIN; scene.fog = on ? FOG : null; if(MOUNTS) MOUNTS.visible=on; }
+function landscapeVisibility(){ if(scene) entornVisibility(); }
 
 /* ---------- SOTERRANI: aparcament ---------- */
 function buildBasement(){
@@ -3029,7 +3007,7 @@ function buildCore(){
   cm(1.3,0.04,0.04,1.15,0.95,4.66,AM.rail); cm(0.06,0.4,0.2,1.82,1.2,3.3,AM.frame);
   setLiftFloor(0);
 }
-function setLiftFloor(f){ LIFT.floor=f; if(renderer) invalidate(); if(!LIFT.cab) return; LIFT.cab.position.y=yb(f); LIFT.cab.children.forEach(m=>m.userData.floor=f); }
+function setLiftFloor(f){ LIFT.floor=f; if(renderer){ gfxShadowsDirty(); invalidate(); } if(!LIFT.cab) return; LIFT.cab.position.y=yb(f); LIFT.cab.children.forEach(m=>m.userData.floor=f); }
 
 /* ---------- HABITATGES: envolupant, portes, balcons ---------- */
 function buildUnitShell(u){
@@ -3349,9 +3327,9 @@ function ritsMats(){
   gy.wrapS=gy.wrapT=THREE.RepeatWrapping; gy.repeat.set(4,1);
   Object.assign(RM,{
     plaster:surfaceFinish('plaster'), floor:surfaceFinish('tile'),
-    paint:{roughness:0.5, metalness:0.1}, steel:{roughness:0.45, metalness:0.35},
-    galv:{roughness:0.5, metalness:0.3}, zamak:{roughness:0.45, metalness:0.3}, zamakDark:{roughness:0.55, metalness:0.2},
-    nickel:{roughness:0.3, metalness:0.5}, copper:{roughness:0.35, metalness:0.5},
+    paint:{roughness:0.5, metalness:0.1}, steel:{roughness:0.4, metalness:0.65},
+    galv:{roughness:0.46, metalness:0.6}, zamak:{roughness:0.4, metalness:0.62}, zamakDark:{roughness:0.5, metalness:0.45},
+    nickel:{roughness:0.24, metalness:0.85}, copper:{roughness:0.3, metalness:0.85},
     pvc:{roughness:0.55, metalness:0}, pe:{roughness:0.4, metalness:0}, plastic:{roughness:0.6, metalness:0}, rubber:{roughness:0.8, metalness:0},
     corr:{roughness:0.48, metalness:0, side:THREE.DoubleSide}, gy:{roughness:0.5, metalness:0, map:gy}, concrete:surfaceFinish('concrete')
   });
@@ -4329,7 +4307,12 @@ function ritsVisibility(){
   for(const s of RG.sprites){ const e=EL[s.userData.el]; s.visible = did && elVisible(e) && (G.byEl[s.userData.el]||[]).some(m=>m.visible); }
   for(const h of RG.halos) h.visible = did;
 }
-function shadowRefresh(){ if(!renderer) return; const on=S.ritsLight && !S.lowq; renderer.shadowMap.enabled=on; renderer.shadowMap.autoUpdate=on; renderer.shadowMap.needsUpdate=true; invalidate(); if(RG.spot){ RG.spot.visible=S.ritsLight; RG.spot.castShadow=on; } }
+function shadowRefresh(){
+  if(!renderer) return;
+  const T=gfxT(), lum=S.ritsLight&&T.post;                       // la lluminària del RITS té ombra pròpia
+  renderer.shadowMap.enabled=T.near>0; if(RG.spot){ RG.spot.visible=S.ritsLight; RG.spot.castShadow=lum; RG.spot.shadow.autoUpdate=false; RG.spot.shadow.needsUpdate=true; }
+  gfxShadowsDirty(); invalidate();
+}
 function setRitsLight(on){
   S.ritsLight=on; if(RG.spot){ RG.spot.intensity = on ? 16 : 0; }
   shadowRefresh(); applyMaterials(); renderInfo();
@@ -4623,20 +4606,21 @@ async function init(){
   let seen=false; try{ seen=localStorage.getItem('ict3d.helpSeen')==='1'; }catch(_){}
   if(seen) $('#help').classList.add('hidden');
   if(/[?&]debug\b/.test(location.search)) window.__ICT={BEND,look:(p,t)=>{camAnim=null; camera.position.set(...p); controls.target.set(...t); controls.update(); invalidate();},setCap,ANT,frameEl,setRitsLight,ritsAction,ritsInterior,RG,CAPB:()=>CAPBUILT,get S(){return S},EL,G,NAV,navTo,navBack,setNav,bestView,select,setMode,setView,pickAt,ensureVisible,applyVisibility,setLearn,Q,QUIZ,elBox,get camera(){return camera},get renderer(){return sceneReady?renderer:null},get controls(){return controls},
-    LEAVES,LEAF_BY_KEY,LEAF_OF,leavesTick,toggleLeaf,leafOpen,isOpen,setOpen,leafAt,singleAction,doubleAction,onPointerDown,onPointerUp,LIFT,setLiftFloor,COLL,UNITS,setPanel,openDrawer,closeAllLeaves,navPush,resetAll,OCC,cullBegin,cullEnd,invalidate,get scene(){return scene},}; // per a proves
-  if(!gl) return;
+    LEAVES,LEAF_BY_KEY,LEAF_OF,leavesTick,toggleLeaf,leafOpen,isOpen,setOpen,leafAt,singleAction,doubleAction,onPointerDown,onPointerUp,LIFT,setLiftFloor,COLL,UNITS,GFX,GU,gfxHour,gfxSetTier,setSignal,setPanel,openDrawer,closeAllLeaves,navPush,resetAll,OCC,cullBegin,cullEnd,invalidate,get scene(){return scene},}; // per a proves
+  if(!gl){ $('#loading3d').hidden=true; return; }
 
   controls.enabled=false;
-  const loading=$('#loading3d'); loading.hidden=false;
   /* La fitxa, la cerca i les activitats ja responen mentre es carreguen els equips. */
   const toLoad=Object.keys(MODELS).filter(k=>k!=='mix'&&(MODEL!=='cases'||k!=='deriv'));
   let loadedN=0;
-  await Promise.all(toLoad.map(k=>loadModel(k).then(()=>{ loadedN++; loading.textContent=`Carregant l’escena 3D (${loadedN}/${toLoad.length})…`; })));
+  await Promise.all(toLoad.map(k=>loadModel(k).then(()=>{ loadedN++; HUD.progress(0.7*loadedN/toLoad.length,`Carregant els equips (${loadedN} de ${toLoad.length})`); })));
+  HUD.progress(0.85,'Construint el model…'); await new Promise(r=>setTimeout(r,60));   // deixa pintar abans de construir
   TEX.fo=makeTex('fo'); TEX.pt=makeTex('pt');
+  scene.fog=FOG=new THREE.Fog(0xffffff,1,2);   // activa la boira aèria (els valors són a GU)
   archMats(); buildArchitecture(); buildLandscape(); buildICT(); finalizeLids(); buildRefs();
   occBoxes(); occAssign();
-  for(const m of G.arch) if(m.userData.floor===5) m.receiveShadow=true;
-  sceneReady=true; controls.enabled=true; loading.hidden=true;
+  for(const m of G.arch) if(m.userData.cs===undefined) archShadow(m);   // portes i cabina
+  sceneReady=true; controls.enabled=true; HUD.progress(1,'A punt'); HUD.ready(); applyQuality(); gfxHour();
   $('#btnFlight').disabled=false;
   onResize();
   const v=VIEWS.start(); camera.position.copy(v.p); controls.target.copy(v.t); controls.update();
@@ -4646,6 +4630,7 @@ async function init(){
   if(pendingView) setView(pendingView,{noPush:true});
   else if(S.selected&&!EL[S.selected].noModel) frameEl(S.selected);
   else if(S.mode==='planta'||S.mode==='habitatge') setView(S.mode==='planta'?'floor':'home',{noPush:true});
+  else hudIntro(v);
   pendingView=null;
   if(S.cap==='B') loadCapMixer();
 }
@@ -4682,9 +4667,9 @@ function placeModel(k, el, x, y, z, recolor={}, rot=0){
   tpl.traverse(n=>{ if(!n.isMesh) return; const mt=n.material, nm=mt.name||'';
     if(recolor[nm]===null) return;
     const col = recolor[nm] ?? mt.color.getHex();
-    const isDecal = !!(mt.alphaTest && mt.map);
+    const isDecal = !!(mt.alphaTest && mt.map), cast=/zam[aà]?[ck]|niquel|níquel|nickel|metal/i.test(nm);   // zamak i níquel: metalls (l'entorn s'hi reflecteix)
     if(mt.map && renderer) mt.map.anisotropy=Math.min(8, renderer.capabilities.getMaxAnisotropy());
-    const m=ictMesh(n.geometry,col,el,{std:{roughness:mt.roughness??0.6, metalness:mt.metalness??0, side:mt.side, map:mt.map||null, alphaTest:isDecal?0.01:(mt.alphaTest||0)}, cast:!mt.alphaTest, sharedGeometry:true, decal:isDecal});
+    const m=ictMesh(n.geometry,col,el,{std:{roughness:cast?Math.min(mt.roughness??0.4,0.4):mt.roughness??0.6, metalness:cast?Math.max(mt.metalness??0,0.62):mt.metalness??0, side:mt.side, map:mt.map||null, alphaTest:isDecal?0.01:(mt.alphaTest||0)}, cast:!mt.alphaTest, sharedGeometry:true, decal:isDecal});
     if(isDecal){ m.material.transparent=true; m.material.depthWrite=false; m.material.polygonOffset=true; m.material.polygonOffsetFactor=-1; m.material.polygonOffsetUnits=-1; m.renderOrder=1; }
     m.matrixAutoUpdate=false; m.matrix.multiplyMatrices(T,n.matrixWorld); m.matrixWorldNeedsUpdate=true;
     out.push(m);

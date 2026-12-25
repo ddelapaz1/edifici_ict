@@ -52,14 +52,14 @@ function aRotX(w,h,d,a,c,mat,o){ const g=new THREE.BoxGeometry(w,h,d); g.rotateX
 
 /* ---------- materials propis ---------- */
 function casesMats(){
-  const L = (c,o={}) => new THREE.MeshLambertMaterial(Object.assign({color:c}, o));
+  const L=archPlain;
   const F=archFinish;
   Object.assign(AM, {
     rend:[0xEFE4D2,0xE8D6BE,0xF1E8DA,0xE6D2B8].map(c=>F(c,'plaster')),        // arrebossat de cada casa (tons càlids)
     stone:F(0xB4AA9B,'concrete'), roofT:F(0xB4593A,'clay'), roofD:F(0x9C4A31,'clay'), ridge:F(0x8E4430,'clay'), fascia:L(0xF2EEE6),
     shut:F(0x58775A,'wood'), shut2:F(0x7A5A3E,'wood'), sill:L(0xD9D3C7), lamp:L(0xFFF3C4,{emissive:0x8A7A40}),
-    lawn:F(0xA8C487,'grass'), lawn2:F(0x9BBB7C,'grass'), hedge:L(0x5F8A4A), tree:L(0x6E9A52), trunk:L(0x6B4F36), pave:F(0xD7D0C2,'pavers'), gravel:F(0xC9C3B6,'asphalt'),
-    asph:F(0x6A6D72,'asphalt'), kerb:F(0xBEBAB2,'concrete'), soilT:F(0x6E4F35,'asphalt'), wood:F(0xA77D55,'wood'), metal:L(0x55595E), glassD:L(0x5C7184,{transparent:true, opacity:0.55, depthWrite:false}),
+    lawn:F(0xA8C487,'grass'), lawn2:F(0x9BBB7C,'grass'), hedge:F(0x5F8A4A,'hedge'), tree:L(0x6E9A52), trunk:L(0x6B4F36), pave:F(0xD7D0C2,'pavers'), gravel:F(0xC9C3B6,'asphalt'),
+    asph:F(0x6A6D72,'asphalt'), kerb:F(0xBEBAB2,'concrete'), soilT:F(0x6E4F35,'asphalt'), wood:F(0xA77D55,'wood'), metal:archMetal(0x55595E,0.45,0.7), glassD:archGlass(0x4C6070,0.5),
     neon:L(0xF7FAFF,{emissive:0x9AA3AA}), red:L(0xC23B2E), car5:L(0x2F6E5E), car6:L(0xE1D7C2)
   });
   AM.list.push(AM.soil, AM.ground, AM.side, AM.street, AM.lawn, AM.lawn2, AM.gravel, AM.asph, AM.kerb, AM.glassD, ...AM.rend, AM.stone, AM.roofT, AM.roofD, AM.ridge, AM.fascia, AM.shut, AM.shut2, AM.sill, AM.lamp, AM.hedge, AM.tree, AM.trunk,
@@ -79,11 +79,13 @@ function buildArchitecture(){
 /* paisatge: cel, muntanyes i plana. La plana de l'esquerra del tall és més baixa (es veu la secció del terreny);
    sense el tall, el terreny continua a la mateixa cota. */
 function buildLandscape(){
-  SKY_TEX=skyTexture(); FOG=new THREE.Fog(HORIZ,110,290); MOUNTS=buildMountains();
   const F=320, Gd={ground:true, floor:0};
   aBoxB(KC.xc,F,KC.yLow-0.2,KC.yLow,-F,F,AM.ground,Object.assign({cut:true},Gd));
   for(const [z0,z1,top,m] of terrainStrips()) aBoxB(KC.xc,F,top-0.2,top,z0,z1,m,Object.assign({cut:false},Gd));
   flushArch();
+  for(const [x,z,h] of [[-34,-4,7],[-31,-16,8],[-40,3,6.6],[-52,-10,8.2],[-12,20,7],[4,22.5,7.6],[-28,21,7.4],[17,21,6.8],[-6,-27,8],[9,-25,7.2],[-22,-26,8.4]]) plantTree(x,KC.yLawn,z,h);
+  entornBuild({zones:[[-20,20,0.3,3.1,KC.yLawn],[-20,20,-16.9,-8.3,KC.yLawn+0.015],[-34,-24.4,-17,3.8,KC.yLawn],[-30,KC.xc,16.2,24,KC.yLawn]], dens:30, avoid:(x,z)=>(z>1&&z<27)||x>-30&&x<40&&z>-34&&z<30,
+    lamps:[[-31,-18,-5,8,21],6.0,5.4,4.4,KC.yWalk], floorY:-3.3});
 }
 /* franges del terreny (z0, z1, cota superior, material) d'un costat a l'altre del carrer */
 function terrainStrips(){
@@ -264,19 +266,12 @@ function buildGardens(){
   /* bardissa del fons de tots els jardins */
   aBoxB(-20,KC.xc-0.2,KC.yLawn,1.3,KC.zGard,KC.zGard+0.5,AM.hedge,g);
 }
-function tree(x, z, k, o){
-  const tr=new THREE.CylinderGeometry(0.11*k,0.15*k,2.2*k,8); tr.translate(x,KC.yLawn+1.1*k,z); aGeo(tr,AM.trunk,o);
-  for(const [dx,dy,dz,r] of [[0,3.0,0,1.25],[0.6,2.6,0.3,0.9],[-0.55,2.7,-0.35,0.95],[0.1,3.6,-0.2,0.85]]){
-    const g=new THREE.IcosahedronGeometry(r*k,1); g.translate(x+dx*k,KC.yLawn+dy*k,z+dz*k); aGeo(g,AM.tree,o); }
-}
+function tree(x, z, k){ plantTree(x,KC.yLawn,z,k*5.2); }   // js/entorn.js
 /* ---------- carrer: voreres, vorades, calçada, fanals, arbres i cotxes ---------- */
 function buildStreet(){
   const g={ground:true, floor:0}, x1=KC.xc;
   for(const z of [KC.road[0],KC.road[1]]) aBoxB(-320,x1,KC.yRoad,KC.yWalk+0.01,z-0.12,z+0.12,AM.kerb,g);
   for(let x=x1-4; x>-300; x-=6) aBoxB(x,x+3,KC.yRoad,KC.yRoad+0.01,9.95,10.05,AM.line,g);
-  for(const x of [-18,-6,8,22]){
-    const p=new THREE.CylinderGeometry(0.06,0.08,4.6,8); p.translate(x,KC.yWalk+2.3,6.0); aGeo(p,AM.metal,g);
-    aBoxB(x-0.04,x+0.04,KC.yWalk+4.5,KC.yWalk+4.58,5.4,6.0,AM.metal,g); aBoxB(x-0.16,x+0.16,KC.yWalk+4.38,KC.yWalk+4.5,5.2,5.6,AM.lamp,g); }
   for(const x of [-13,-1,15]){ aBoxB(x-0.6,x+0.6,KC.yWalk,KC.yWalk+0.03,4.9,6.1,AM.soilT,g); tree(x,5.5,0.8,g); }
   carModel(-9.0,KC.yRoad,8.1,'+x','rav4',AM.car2,g); carModel(3.5,KC.yRoad,8.1,'+x','a4',AM.car5,g); carModel(17.0,KC.yRoad,11.9,'-x','tesla',AM.car3,g);
 }

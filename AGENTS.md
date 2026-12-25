@@ -19,6 +19,10 @@ Página web estática publicada con GitHub Pages en <https://ddelapaz1.github.io
 | `js/dades.js` | Datos: `UNITS`, `SERVICES`, `TRAMS`, `TECHS`, registro `EL`, `CONCEPTS`, `QUIZ`, `SIMPLIFICATIONS` | **Sí** |
 | `js/app.js` | Aplicación: geometría, interfaz, visibilidad, selección, etiquetas y arranque (`init()`) | **Sí** |
 | `js/flight.js` | Vol lliure: cámara, límites, teclado, ratón, mando y punto de mira | **Sí** |
+| `js/grafics.js` | Motor gráfico: niveles de calidad, sombreadores, cielo y sol, sombras, posprocesado (AO, resplandor, mapa de tonos) y señal animada | **Sí** |
+| `js/entorn.js` | Entorno: terreno, árboles, bosque, hierba, farolas y cuadrícula de estudio del modo «Només ICT» | **Sí** |
+| `js/hud.js` | Interfaz flotante: barra de modos, selector de plantas, señal, hora del día, pantalla de carga; `hudSync()` | **Sí** |
+| `fonts/` | Tipografía Barlow (OFL) en woff2 | **No** |
 | `js/dades-cases.js` | Datos del modelo de casas (solo `cases.html`): casas, registros secundarios, textos del RITU | **Sí** |
 | `js/cases.js` | Construcción del modelo de casas (solo `cases.html`): sustituye `buildArchitecture`, `buildICT`… | **Sí** |
 | `vendor/three.min.js` | Three.js r160 (UMD, define el global `THREE`) | **No** |
@@ -30,8 +34,8 @@ No hay *build*, ni npm, ni módulos ES: los `<script>` son clásicos y comparten
 Cualquier archivo nuevo que necesite la web debe ir dentro del repositorio y referenciarse con **ruta relativa**
 (nada de CDN), para que funcione igual en local y en GitHub Pages.
 
-Los scripts se cargan en este orden: `vendor/*`, `js/dades.js`, (`js/dades-cases.js`), `js/app.js`, `js/flight.js`, (`js/cases.js`) y, al
-final, `init()` (inline en la página). Los cambios en `js/app.js` y `js/dades.js` afectan a los dos
+Los scripts se cargan en este orden: `vendor/*`, `js/dades.js`, (`js/dades-cases.js`), `js/grafics.js`, `js/entorn.js`, `js/app.js`, `js/flight.js`,
+(`js/cases.js`), `js/hud.js` y, al final, `init()` (inline en la página). Los cambios en `js/app.js` y `js/dades.js` afectan a los dos
 modelos: compruébalos en las dos páginas.
 
 1. **Datos** (`js/dades.js`): `UNITS`, `SERVICES`, `TRAMS`, `TECHS` y el registro `EL` de elementos, creados con
@@ -47,7 +51,7 @@ registran con el `id` de un elemento de `EL`; esto es lo que hace funcionar la s
 ficha, las capas y los filtros. **No crees `new THREE.Mesh` sueltos añadidos a la escena**: usa siempre estas
 funciones.
 
-Primitivas básicas (material Lambert, para elementos esquemáticos):
+Primitivas básicas (material Standard, para elementos esquemáticos):
 
 - `ictMesh(geo, color, elId, o)` — malla genérica registrada al elemento.
 - `iBox(elId, w, h, d, x, y, z, color, o)` — caja centrada en (x, y, z).
@@ -95,6 +99,26 @@ Bloque «RENDIMENT» antes de `loop()` en `js/app.js`:
   lados y por encima de la cubierta. `flightTick()` comparte el bucle del visor y solicita fotogramas al mover la
   cámara. La mira sigue el centro óptico aunque un panel desplace la proyección; clic selecciona y E abre o cierra.
 
+### Motor gráfico (`js/grafics.js`)
+
+- `gfxFrame(changed)` dibuja cada fotograma en HDR: escena → AO → resplandor y contorno de la selección → mapa de tonos. Con la
+  cámara quieta **acumula** fotogramas (sol y subpíxel con *jitter*) hasta `acc` y después se detiene: en reposo no hay dibujo.
+- `GFX_TIERS`: baixa, mitjana, alta y ultra (`#selQ`). En automático, `gfxPace()` baja un nivel si el movimiento no es fluido.
+  `baixa` no usa posprocesado ni sombras; `baixa` y `mitjana` ponen la clase `lite` (sin desenfoque en la interfaz).
+- `gfxPatch` es el `onBeforeCompile` de todos los materiales: un material nuevo ya recibe sombras en cascada, lámparas de sala
+  (`GFX_ROOMS`), farolas y niebla. No añadas `THREE.Light` a la escena sin necesidad.
+- **No actives `logarithmicDepthBuffer`**: anula el descarte temprano y casi dobla el coste. La precisión sale de `gfxNear()`,
+  que ajusta el plano cercano a la distancia de trabajo.
+- Si cambias geometría visible o puertas, llama a `gfxShadowsDirty()` (`applyVisibility()` y `shadowRefresh()` ya lo hacen).
+
+### Interfaz (`css/ict.css`, `js/hud.js`)
+
+- El visor ocupa toda la ventana y los paneles flotan encima. `drawerCover()` y `visArea()` descuentan lo que tapan.
+- Paleta: petróleo (paneles), amarillo de fibra `--fo` (activo y seleccionado), verde `--green` (correcto). Textos ≥ 12 px y botones
+  ≥ 38 px (se usa en pizarra digital).
+- La barra y el selector de plantas no tienen lógica propia: llaman a `setMode`, `setView` o a los `select` del panel «Què es veu».
+  Si cambia el estado desde otro sitio, `syncControls()` o `updateStatus()` ya llaman a `hudSync()`.
+
 ### Dónde está cada cosa (busca por nombre de función)
 
 | Zona | Funciones |
@@ -112,7 +136,7 @@ Bloque «RENDIMENT» antes de `loop()` en `js/app.js`:
 | PAU de TBA coaxial en la vivienda (519602, `div_tba_*`) | `PTD`, `pauTbaPos()`; salidas `TBAOUT`/`TBATAIL` en `buildInterior()` |
 | Fibra en la vivienda (PAU 231502, SC/APC) | `pauFoPos()`, `scQuat()`, `scAdapter()`, `scPlug()`; presa óptica en el bucle de `PRESES` de `buildInterior()` |
 | Modelos glTF | `MODELS`, `loadModel()`, `placeModel()`, `modelPoint()` (al final de `app.js`) |
-| Paisaje de fondo | `skyTexture()`, `buildMountains()`, `buildLandscape()`, `landscapeVisibility()` |
+| Paisaje de fondo | `buildLandscape()` y `landscapeVisibility()` en `app.js`; `entornBuild(spec)` y el resto en `js/entorn.js` |
 | Antenas | `buildAntennas()` |
 | Cotxes (Tesla Model 3, Corolla, RAV4, A4 Avant; colors per vèrtex, material `AM.carV`) | `CARS`, `carBody()`, `carClass()`, `carModel(x,y,z,dir,type,mat,o)` |
 
@@ -202,8 +226,8 @@ Cómo funcionan en la web:
   (`entrada_d`, `entrada_e`). Los cables y conectores se enganchan ahí.
 - `recolor` con `null` omite una pieza (p. ej. `{tapa: null}`: adaptador SC sin tapa porque lleva un conector).
 - Convenios de los modelos: metros; frontal hacia −Y en Blender (+Z en glTF); origen en el centro de la cara posterior
-  (T12 y fuente: centro de la arista inferior posterior). Materiales: zamak `C2C6C9`, níquel `C9CCCF` (metálico 0,5;
-  **nunca 1**, porque la escena no tiene mapa de entorno y el metal puro se ve negro).
+  (T12 y fuente: centro de la arista inferior posterior). Materiales: zamak `C2C6C9`, níquel `C9CCCF` (metálico 0,5 en el
+  archivo; `placeModel` lo sube a 0,62 o más porque la escena refleja el cielo mediante un mapa de entorno).
 
 ### Flujo para un modelo nuevo a partir del DWG del fabricante
 
@@ -240,7 +264,8 @@ Cómo funcionan en la web:
   (`RX`, `RZ`, `RPR`), secundaria 4 × Ø25 hasta un registro de pas por lado + 3 × Ø25 por vivienda, interior Ø20 (`RIT`).
 - Red de pares: STDP con regletas Krone y manguera de 50 pares (RD 346/2011, factor 1,2); en el RTR, roseta doble RJ45
   y multiplexor con teléfono solo en las BAT dobles de sala y dormitorio 1.
-- Fondo: cielo con nubes (panorama generado), montañas 3D y niebla lejana; en el modo «Només ICT», fondo liso.
+- Fondo: cielo calculado según la hora (`S.hour`, `gfxHour()`), terreno y montañas 3D con niebla aérea; en «Només ICT» y con
+  plantas o viviendas aisladas, fondo de estudio azul petróleo.
 
 ## Ahorrar contexto (tokens)
 

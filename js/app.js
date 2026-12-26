@@ -2936,7 +2936,7 @@ function buildGroundFloor(){
   WB(3.4,5.8,y,y+H,-2.6,-2.4,AM.wall,o);
   aBoxB(5.4,5.6,y+0.9,y+1.9,1.2,3.6,AM.frame,o); for(let i=0;i<4;i++) for(let j=0;j<5;j++) aBoxB(5.37,5.4,y+0.95+i*0.24,y+1.15+i*0.24,1.25+j*0.47,1.65+j*0.47,AM.doorM,o);
   textPlane(['Bústies'],0.6,0.18,V(5.36,y+2.05,2.4),V(-1,0,0),{flags:o,px:256});
-  aBoxB(2.3,3.6,y,y+0.45,-2.3,-1.9,AM.furn,o);
+  aBoxB(5.17,5.57,y,y+0.45,-2.0,-0.7,AM.furn,o);                             // banc, a la paret lateral: davant del RITI no hi ha res que destorbi les portes
   // passadís posterior i RITI
   WB(-0.4,3.4,y,y+H,-5,-4.75,AM.wall,o);                                     // paret del fons del RITI
   wallOps(WB,'z',BLD.z0+0.25,-5,2,2.2,y,y+H,[[-6.6,-5.7,0,2.1,'door']],AM.wall,o); WB(3.4,3.6,y,y+H,-5,-2.6,AM.wall,o);

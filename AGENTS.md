@@ -149,6 +149,7 @@ Bloque «RENDIMENT» antes de `loop()` en `js/app.js`:
 | Fibra en la vivienda (PAU 231502, SC/APC) | `pauFoPos()`, `scQuat()`, `scAdapter()`, `scPlug()`; presa óptica en el bucle de `PRESES` de `buildInterior()` |
 | Modelos glTF | `MODELS`, `loadModel()`, `placeModel()`, `modelPoint()` (al final de `app.js`) |
 | Paisaje de fondo | `buildLandscape()` y `landscapeVisibility()` en `app.js`; `entornBuild(spec)` y el resto en `js/entorn.js` |
+| Cocina (módulos de 60 cm alineados con las juntas), nevera y lavavajillas practicables | `buildFurniture()`, `buildFridgeCansAndDoor()` (hoja `nev:<vivienda>`), `buildDishwasher()` (hoja `rpl:<vivienda>`) |
 | Antenas | `buildAntennas()` |
 | Cotxes (Tesla Model 3, Corolla, RAV4, A4 Avant; colors per vèrtex, material `AM.carV`) | `CARS`, `carBody()`, `carClass()`, `carModel(x,y,z,dir,type,mat,o)` |
 

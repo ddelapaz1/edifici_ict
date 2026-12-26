@@ -3375,6 +3375,46 @@ function buildFridgeCansAndDoor(u, y2, o){
   const tp=tip(1.95), ang=(tp.x*swing.x+tp.z*swing.z)>0 ? 1.95 : -1.95;
   regLeaf({key:`nev:${u.id}`, label:`porta de la nevera ${u.del||'del '+u.name}`, piv, kind:'rot', base:rot0, open:ang, arch:true, flags:o});
 }
+/* rentaplats integrable de 60 cm sota el taulell, al costat de la nevera: buc d'acer amb dos cistells i porta abatible cap avall amb el
+   mateix panell que els mobles. Coordenades pròpies: x des de l'eix del moble, z = 0 al pla dels frontals (+z cap a la cuina) */
+function buildDishwasher(u, xc, zf, y2, o){
+  const p=UXZ(u,xc,zf), n=UXZ(u,xc,zf+1).sub(p), yaw=Math.atan2(n.x,n.z), M=new THREE.Matrix4().makeRotationY(yaw).setPosition(p.x,y2,p.z);
+  const box=(x0,x1,y0,y1,z0,z1)=>{ const g=new THREE.BoxGeometry(x1-x0,y1-y0,z1-z0); g.translate((x0+x1)/2,(y0+y1)/2,(z0+z1)/2); return g; };
+  const cyl=(r0,r1,h,x,y,z,rx=0,rz=0,seg=14)=>{ const g=new THREE.CylinderGeometry(r0,r1,h,seg); g.rotateX(rx); g.rotateZ(rz); g.translate(x,y,z); return g; };
+  const put=(g,m)=>{ g.applyMatrix4(M); aGeo(g,m,o); }, ST=AM.liftDoor, WH=AM.wallIn, W=0.284, zb=-0.51;
+  /* costats i fons blancs per fora, d'acer per dins */
+  for(const s of [-1,1]){ const a=s*0.3, b=s*0.29, c=s*W; put(box(Math.min(a,b),Math.max(a,b),0.1,0.86,-0.53,0),WH); put(box(Math.min(b,c),Math.max(b,c),0.1,0.86,-0.53,-0.004),ST); }
+  put(box(-0.29,0.29,0.1,0.86,-0.53,zb),ST); put(box(-W,W,0.1,0.118,zb,-0.004),ST); put(box(-W,W,0.846,0.86,zb,-0.004),ST);
+  put(cyl(0.05,0.05,0.004,0,0.12,-0.27),AM.frame); put(cyl(0.012,0.012,0.05,0,0.143,-0.27),AM.frame); put(box(-0.22,0.22,0.165,0.177,-0.29,-0.25),AM.frame);   // filtre i braç aspersor
+  /* cistells de filferro: vores a dues alçades, varetes del fons i guies */
+  const rack=(y,h)=>{
+    const x=0.262, z0=-0.49, z1=-0.075, t=0.003;
+    for(const yy of [y,y+h]){ for(const s of [-1,1]) put(box(s*x-t,s*x+t,yy-t,yy+t,z0,z1),ST); for(const z of [z0,z1]) put(box(-x,x,yy-t,yy+t,z-t,z+t),ST); }
+    for(let i=0;i<=8;i++){ const a=-x+i*x/4; put(box(a-0.0015,a+0.0015,y-0.0015,y+0.0015,z0,z1),ST); for(const z of [z0,z1]) put(box(a-0.0015,a+0.0015,y,y+h,z-0.0015,z+0.0015),ST); }
+    for(const s of [-1,1]) for(let i=1;i<4;i++){ const z=z0+(z1-z0)*i/4; put(box(s*x-0.0015,s*x+0.0015,y,y+h,z-0.0015,z+0.0015),ST); }
+    for(const s of [-1,1]) put(box(Math.min(s*0.262,s*W),Math.max(s*0.262,s*W),y+0.02,y+0.03,z0,z1),AM.frame);
+  };
+  rack(0.21,0.11); rack(0.56,0.08);
+  for(let i=0;i<7;i++) put(cyl(0.125,0.085,0.012,-0.215+i*0.042,0.34,-0.32,0,Math.PI/2-0.12,24),WH);          // plats drets (Ø25 cm)
+  /* cistell de coberts amb culleres, forquilles i ganivets (mànec avall) */
+  const CT=AM.car3; put(box(0.105,0.25,0.215,0.31,-0.25,-0.10),AM.frame);
+  for(let i=0;i<9;i++){
+    const x=0.128+(i%3)*0.049, z=-0.225+Math.floor(i/3)*0.05, y=0.43+(i*5%4)*0.006, k=(i+Math.floor(i/3))%3;
+    put(box(x-0.0035,x+0.0035,0.30,y,z-0.0015,z+0.0015),CT);
+    if(k===0){ const g=new THREE.SphereGeometry(1,12,8); g.scale(0.014,0.023,0.005); g.translate(x,y+0.018,z); put(g,CT); }
+    else if(k===1){ put(box(x-0.012,x+0.012,y,y+0.016,z-0.0015,z+0.0015),CT); for(let t=0;t<4;t++) put(box(x-0.012+t*0.007,x-0.009+t*0.007,y+0.016,y+0.044,z-0.0015,z+0.0015),CT); }
+    else put(box(x-0.008,x+0.008,y-0.045,y+0.045,z-0.001,z+0.001),CT);
+  }
+  for(let i=0;i<5;i++) for(const z of [-0.40,-0.29,-0.17]) put(cyl(0.028,0.034,0.10,-0.2+i*0.1,0.613,z),(i+(z<-0.35?1:0))%2?WH:AM.tile);   // gots i tasses cap per avall
+  /* porta: frontissa a baix; en obrir queda horitzontal, amb la cara interior d'acer cap amunt */
+  const y0=0.122, h=0.722, w=0.288, piv=new THREE.Group(); piv.rotation.order='YXZ'; piv.rotation.y=yaw; piv.position.set(p.x,y2+y0,p.z); scene.add(piv);
+  const mk=(gs,m)=>{ const me=new THREE.Mesh(mergeGeos(gs.map(g=>g.toNonIndexed())),m); piv.add(me); ud(me,Object.assign({kind:'arch',archLeaf:true},o)); G.arch.push(me); };
+  mk([box(-w,w,0,h,-0.004,0.016)],WH);                                                     // panell del moble
+  mk([box(-0.278,0.278,0.004,h-0.004,-0.05,-0.004), box(-0.16,0.16,h-0.092,h-0.077,0.016,0.036)],ST);   // contraporta i tirador
+  mk([box(-0.27,0.27,h-0.004,h-0.001,-0.044,-0.008), box(-0.07,0.07,0.36,0.47,-0.054,-0.05), cyl(0.026,0.026,0.004,0.13,0.415,-0.052,Math.PI/2)],AM.frame);   // comandaments al cantell, dosificador i abrillantador
+  mk([-0.2,-0.17,-0.14,0.2].map(x=>box(x-0.005,x+0.005,h-0.001,h,-0.031,-0.021)),AM.fridgeLight);          // pilots
+  regLeaf({key:`rpl:${u.id}`, label:`porta del rentaplats ${u.del||'del '+u.name}`, piv, kind:'rotx', base:0, open:Math.PI/2, arch:true, flags:o});
+}
 /* mitgera del costat del RTR (z −5 a −4,75) */
 function partyWall(u, y, o){ UB(u,ENVANS.xr,-2.2,y,y+ENVANS.H,-5,-4.75,AM.wall,Object.assign({exact:true},o)); }
 /* envans interiors (ENVANS, js/coaxial.js): opacs fins a mitja alçada i translúcids fins al sostre, amb les llindes de les
@@ -3522,21 +3562,23 @@ function buildFurniture(u){
   /* tauleta de centre amb prestatge inferior */
   table(-7.35,-6.75,0.1,0.6,0.4,AM.furn,AM.frame); RB(-7.31,-6.79,0.14,0.165,0.14,0.56,AM.furn,0.01,0.005);
   q=HAB.kx-HAB.db; qz=0;
-  // CUINA: mobles baixos, taulell bisellat, forn integrat, aigüera, campana, mobles alts i nevera
-  F(-7.7,-5.25,0,0.1,-4.7,-4.22,AM.frame); D(-7.7,-5.25,0.1,0.86,-4.7,-4.17,AM.wallIn); RB(-7.72,-5.23,0.86,0.9,-4.72,-4.12,AM.stair,0.01,0.005);
-  for(const x of [-7.1,-6.5,-5.9]) D(x-0.004,x+0.004,0.12,0.84,-4.172,-4.164,AM.frame);
-  for(const x of [-7.4,-6.8,-5.57]) D(x-0.08,x+0.08,0.76,0.775,-4.17,-4.15,AM.liftDoor);  // tiradors
+  /* CUINA: taulell bisellat i tres mòduls que coincideixen amb les juntes: aigüera de dues portes (−7,7 a −6,45), forn amb la placa i la
+     campana a sobre (−6,45 a −5,85) i rentaplats integrat (−5,85 a −5,25); després, la nevera */
+  F(-7.7,-5.25,0,0.1,-4.7,-4.22,AM.frame); D(-7.7,-5.85,0.1,0.86,-4.7,-4.17,AM.wallIn); RB(-7.72,-5.23,0.86,0.9,-4.72,-4.12,AM.stair,0.01,0.005);
+  for(const x of [-7.075,-6.45]) D(x-0.004,x+0.004,0.12,0.84,-4.172,-4.164,AM.frame);
+  for(const x of [-7.3875,-6.7625]) D(x-0.08,x+0.08,0.76,0.775,-4.17,-4.15,AM.liftDoor);  // tiradors
+  buildDishwasher(u,-5.55+q,-4.17,y2,o);
   /* forn integrat sota la placa de cocció */
-  D(-6.2,-5.6,0.20,0.78,-4.172,-4.158,AM.frame); D(-6.15,-5.65,0.30,0.62,-4.16,-4.152,AM.car4);
-  D(-6.14,-5.66,0.65,0.67,-4.158,-4.132,AM.liftDoor);                                     // tirador del forn
-  for(const kx of [-6.08,-5.90,-5.72]) C(kx-0.018,kx+0.018,0.71,0.745,-4.16,-4.142,AM.liftDoor,1,10);
-  D(-7.3,-6.8,0.9,0.906,-4.62,-4.25,AM.liftDoor); D(-7.26,-6.84,0.906,0.908,-4.58,-4.29,AM.frame);   // aigüera
-  C(-7.07,-7.03,0.9,1.14,-4.68,-4.64,AM.liftDoor,1,10); D(-7.06,-7.04,1.12,1.14,-4.66,-4.48,AM.liftDoor);   // aixeta
-  RB(-6.2,-5.6,0.9,0.912,-4.65,-4.2,AM.frame,0.006,0.003);                                // placa de cocció
-  for(const [x,z] of [[-6.05,-4.3],[-5.75,-4.3],[-6.05,-4.55],[-5.75,-4.55]]){ C(x-0.08,x+0.08,0.912,0.915,z-0.08,z+0.08,AM.car4,1,16); C(x-0.05,x+0.05,0.915,0.917,z-0.05,z+0.05,AM.frame,1,12); }
-  RB(-6.25,-5.55,1.55,1.68,-4.7,-4.25,AM.liftDoor,0.01,0.005); F(-6.0,-5.8,1.68,2.78,-4.7,-4.52,AM.liftDoor);   // campana
-  RB(-7.7,-6.3,1.45,2.15,-4.7,-4.38,AM.wallIn,0.008,0.004); D(-7.004,-6.996,1.47,2.13,-4.382,-4.374,AM.frame);   // mobles alts
-  for(const x of [-7.06,-6.94]) D(x-0.006,x+0.006,1.5,1.62,-4.38,-4.36,AM.liftDoor);
+  D(-6.446,-5.854,0.20,0.78,-4.172,-4.158,AM.frame); D(-6.40,-5.90,0.30,0.62,-4.16,-4.152,AM.car4);
+  D(-6.39,-5.91,0.65,0.67,-4.158,-4.132,AM.liftDoor);                                     // tirador del forn
+  for(const kx of [-6.33,-6.15,-5.97]) C(kx-0.018,kx+0.018,0.71,0.745,-4.16,-4.142,AM.liftDoor,1,10);
+  D(-7.325,-6.825,0.9,0.906,-4.62,-4.25,AM.liftDoor); D(-7.285,-6.865,0.906,0.908,-4.58,-4.29,AM.frame);   // aigüera
+  C(-7.095,-7.055,0.9,1.14,-4.68,-4.64,AM.liftDoor,1,10); D(-7.085,-7.065,1.12,1.14,-4.66,-4.48,AM.liftDoor);   // aixeta
+  RB(-6.45,-5.85,0.9,0.912,-4.65,-4.2,AM.frame,0.006,0.003);                              // placa de cocció
+  for(const x of [-6.3,-6.0]) for(const z of [-4.3,-4.55]){ C(x-0.08,x+0.08,0.912,0.915,z-0.08,z+0.08,AM.car4,1,16); C(x-0.05,x+0.05,0.915,0.917,z-0.05,z+0.05,AM.frame,1,12); }
+  RB(-6.5,-5.8,1.55,1.68,-4.7,-4.25,AM.liftDoor,0.01,0.005); F(-6.25,-6.05,1.68,2.78,-4.7,-4.52,AM.liftDoor);   // campana
+  RB(-7.7,-6.55,1.45,2.15,-4.7,-4.38,AM.wallIn,0.008,0.004); D(-7.129,-7.121,1.47,2.13,-4.382,-4.374,AM.frame);   // mobles alts
+  for(const x of [-7.185,-7.065]) D(x-0.006,x+0.006,1.5,1.62,-4.38,-4.36,AM.liftDoor);
   RB(-5.2,-4.55,1.81,1.85,-4.7,-4.15,AM.liftDoor,0.01,0.004);                             // nevera practicable (sostre)
   D(-5.2,-4.55,0,0.05,-4.7,-4.15,AM.liftDoor); D(-5.2,-4.55,0.05,1.81,-4.7,-4.65,AM.liftDoor);   // base i fons
   D(-5.2,-5.16,0.05,1.81,-4.65,-4.15,AM.liftDoor); D(-4.59,-4.55,0.05,1.81,-4.65,-4.15,AM.liftDoor);   // laterals

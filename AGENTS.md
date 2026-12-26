@@ -20,6 +20,7 @@ Página web estática publicada con GitHub Pages en <https://ddelapaz1.github.io
 | `js/dades.js` | Datos: `UNITS`, `SERVICES`, `TRAMS`, `TECHS`, registro `EL`, `CONCEPTS`, `QUIZ`, `SIMPLIFICATIONS` | **Sí** |
 | `js/app.js` | Aplicación: geometría, interfaz, visibilidad, selección, etiquetas y arranque (`init()`) | **Sí** |
 | `js/coaxial.js` | Red interior de usuario de todos los servicios: rutas empotradas, registros de paso, tabiques (`ENVANS`), trasdosado del RTR (`XTR`) y comprobador | **Sí** |
+| `js/locals.js` | Locales de la planta baja del edificio (solo `index.html`): `SHOPS` (horno, informática, farmacia, peluquería, comestibles) y `buildOffice()` | **Sí** |
 | `js/flight.js` | Vol lliure: cámara, límites, teclado, ratón, mando y punto de mira | **Sí** |
 | `js/grafics.js` | Motor gráfico: niveles de calidad, sombreadores, cielo y sol, sombras, posprocesado (AO, resplandor, mapa de tonos) y señal animada | **Sí** |
 | `js/entorn.js` | Entorno: terreno, árboles, bosque, hierba, farolas y cuadrícula de estudio del modo «Només ICT» | **Sí** |
@@ -37,7 +38,7 @@ No hay *build*, ni npm, ni módulos ES: los `<script>` son clásicos y comparten
 Cualquier archivo nuevo que necesite la web debe ir dentro del repositorio y referenciarse con **ruta relativa**
 (nada de CDN), para que funcione igual en local y en GitHub Pages.
 
-Los scripts se cargan en este orden: `vendor/*`, `js/dades.js`, (`js/dades-cases.js`), `js/grafics.js`, `js/entorn.js`, `js/app.js`, `js/coaxial.js`, `js/flight.js`,
+Los scripts se cargan en este orden: `vendor/*`, `js/dades.js`, (`js/dades-cases.js`), `js/grafics.js`, `js/entorn.js`, `js/app.js`, `js/coaxial.js`, (`js/locals.js`), `js/flight.js`,
 (`js/cases.js` o `js/config.js`), `js/hud.js` y, al final, `init()` en las casas o `confStart()` en el edificio (inline en la página). Los cambios en `js/app.js` y `js/dades.js` afectan a los dos
 modelos: compruébalos en las dos páginas.
 
@@ -83,7 +84,7 @@ Opciones habituales en `o`: `{pick:true}` (seleccionable), `{pick:false}` (decor
 **Modelos glTF:** ver la sección «Modelos glTF de los equipos».
 
 Si un modelo tiene muchas piezas pequeñas, fusiónalas (`mergeParts`, colores por vértice) para no multiplicar
-mallas: el edificio ya tiene unas 4.700.
+mallas: el edificio ya tiene unas 6.400.
 
 ### Rendimiento: qué no se dibuja
 
@@ -140,9 +141,10 @@ Bloque «RENDIMENT» antes de `loop()` en `js/app.js`:
 | Red interior (tubos, cables y registros de paso `rpas_*` datos y fibra, `rpc1_*` RTV, `rpc2_*` TBA) | `CXR`, `cxRoute()`, `cxCheck()`, `buildBranchTube()`, `buildCoaxBranch()`, `buildCoaxRegs()` (`js/coaxial.js`); cables de datos y fibra en `buildInterior()`; mediera y tabiques: `partyWall()`, `buildPartitions()` |
 | RITS (recinto, entrada, cabecera) | `buildRITSRoom()`, `buildRITSEntry()`, `buildCapVariant(v)` (variante `'A'` central programable / `'B'` monocanales T12), `buildMix740710()` |
 | Derivadores de RTV (registros secundarios) | `TAPF` (pérdida por planta, en el bloque de datos), `DER`, `DPX`, `DERPORT`, bucle de registros secundarios en `buildICT()` |
-| Mánega de 50 pares y sangrado | `PT50`, `buildPairRiser()`, `pairWindow()`, `PAIRC` |
+| Locales y oficinas de la planta baja | `LOCS`, `buildGroundFloor()` (`js/app.js`), `SHOPS`, `buildOffice()` (`js/locals.js`) |
+| Mánega de pares (50 en las casas; según `CONF.pt` en el edificio) y sangrado | `PT50`, `buildPairRiser()`, `pairWindow()`, `PAIRC` |
 | Conectores F y cargas | `fFemale()`, `fMale()`, `coaxPlug()` (modelo 417101), `fLoad()` (modelo 4061) |
-| PAU de RTV en la vivienda (519534) | `PRD`, `pauRtvPos()`; cables de dispersión en `buildUnit()` (bucle en U por debajo) |
+| PAU de RTV en la vivienda (519534; 519535 y 519536 procedurales con 3 y 4 dormitorios) | `PRD`, `PRD5`, `PRD6`, `pauRtvD()`, `pauRtvPos()`; cables de dispersión en `buildUnit()` (bucle en U por debajo) |
 | PAU de TBA coaxial en la vivienda (519602, `div_tba_*`) | `PTD`, `pauTbaPos()`; salidas `TBAOUT`/`TBATAIL` en `buildInterior()` |
 | Fibra en la vivienda (PAU 231502, SC/APC) | `pauFoPos()`, `scQuat()`, `scAdapter()`, `scPlug()`; presa óptica en el bucle de `PRESES` de `buildInterior()` |
 | Modelos glTF | `MODELS`, `loadModel()`, `placeModel()`, `modelPoint()` (al final de `app.js`) |
@@ -168,11 +170,12 @@ Bloque «RENDIMENT» antes de `loop()` en `js/app.js`:
   `cscW()` (acceso), elegidos para que no se crucen en el registro secundario ni en el de pas.
   Mánega de 50 pares: `buildPairRiser()` y `pairWindow()` (sangrado). RTR: capas `LAY` en `buildInterior()`.
 - Red interior (`js/coaxial.js`): un tubo Ø20 por toma, **siempre empotrado** (todos los servicios), con curvas de 120 mm. Lateral del
-  RTR → trasdosado del recibidor (`XTR`) → sube por el tabique x = −4,4 → franja alta (2,19–2,67 m), sobre las puertas → registro de
+  RTR → trasdosado del recibidor (`XTR`) → sube por el tabique principal `ENVANS.xm` (−4,4 en las casas, −5,2 en el edificio) → franja alta (2,19–2,67 m), sobre las puertas → registro de
   paso (`CXP`, uno por servicio: `rpas`, `rpc1`, `rpc2`) → bajada a la toma. Tubo y cable salen del mismo camino (`cxRoute`,
   disposición A). Los tubos no se cruzan porque `CXR` ordena planos (`p`), filas (`s`) y cotas (`h`): lee su comentario antes de
   cambiarlos. Un ramal que incumpla (15 m, dos curvas de 90°, radio < 120 mm, salirse de la pared o solaparse) no se dibuja y avisa en
-  la consola. Si cambias tabiques, puertas (`ENVANS`) o tomas (`PPOS`), mira `__ICT.cxPlan().issues` y `__ICT.coaxReport()`.
+  la consola. Si cambias tabiques, puertas (`ENVANS`) o tomas (`PPOS`), mira `__ICT.cxPlan(D).issues` (`D = distOf(u)`) y
+  `__ICT.coaxReport()`, que lista las incidencias de cada distribución.
 - **RS y RTR empotrados**: la tapa queda a ras de pared. RTR: trasdosado `XTR` (`buildPartitions()`). RS del edificio: cierre del patinillo
   (`BLD.pat.zf`) con dintel sobre el distribuidor para la canalización secundaria y el registro de paso (`buildResidentialFloor()`). RS de las
   casas: trasdosado del muro delantero (`buildBasementC()`); bajo el RITU, tabique técnico (`ENVT`) y cajón de techo (`CALX`). Son translúcidos en la parte alta para ver los tubos.
@@ -181,9 +184,19 @@ Bloque «RENDIMENT» antes de `loop()` en `js/app.js`:
 
 ## Edificio configurable
 
-La URL decide el edificio: `index.html?plantes=2..8&hab=1..4&fo=estrella|arbre`. Sin parámetros se abre la ventana de `js/config.js`,
-que recarga la página con ellos; con `?debug` se carga directamente el de 4 × 4 en árbol-rama.
+La URL decide el edificio: `index.html?plantes=2..8&hab=1..4&fo=estrella|arbre&dorm=3423&local=farmacia`. Sin parámetros se abre la ventana de `js/config.js`,
+que recarga la página con ellos; con `?debug` se carga directamente el de 4 × 4 en árbol-rama (`dorm=3423`, `local=farmacia`).
 
+- **Dormitorios** (`dorm`, un dígito de 2 a 4 por puerta A, B, C, D): se sortean con `rndDorm()` cada vez que se genera el edificio y quedan en la
+  URL, así que al recargar sale el mismo. Cada puerta es igual en todas las plantas (`UNITS[].nd`).
+- **Distribuciones** (`js/coaxial.js`): `distOf(u)` devuelve la de la vivienda (`distEdifici(n)`, n = 2, 3 o 4) con tabiques `W`, tomas `PPOS`,
+  ventanas `front`/`side`, rótulos `rooms`, ramales `CXR` (los calcula `cxTable()`) y conectores libres `free`. En las casas devuelve las
+  constantes de siempre. Con 2 dormitorios, la estancia central de la fachada es el comedor; con 4, el cuarto dormitorio va junto a la cocina.
+  Las tomas de cada vivienda salen de `presesOf(u)`: no uses `PRESES` directamente.
+- **Planta baja**: horno e informática fijos, tercer local (`local`) al azar entre `LOCALS3`, oficinas y sala de servicios detrás. Los 4
+  locales (`NLOC`) cuentan 3 líneas de pares cada uno y se suman 2 del inmueble (RD 346/2011, anexo II, 3.1.2): el 4 × 4 lleva 75 pares. Su red interior
+  no se dibuja (consta en `SIMPLIFICATIONS`).
+- **Medidas**: el edificio mide 23 m de ancho (`BLD.x0/x1` = ∓11,5; viviendas de unos 86 m²); el sótano llega a x = 15,9 por la rampa y tiene 18 plazas.
 - **Nada de números fijos**: usa `CONF` (`nf`, `nh`, `star`…), `NF`, `ROOF` (= NF + 1), `FLOORS`, `SIDES` (viviendas) y `TERR`
   (huecos con terraza), todos en `js/dades.js`. `ictDims(nf,nh)` dimensiona según el RD 346/2011: tubos de la canalización principal
   (5 hasta 10 PAU, 6 hasta 20, 7 hasta 30, 8 con más), externa, manguera de pares (×1,2) y fibras.
@@ -192,7 +205,8 @@ que recarga la página con ellos; con `?debug` se carga directamente el de 4 × 
 - **RITS y antenas**: se construyen a la cota del edificio de 4 plantas dentro de `RITS_ROOT`, desplazado `DYR`. `ritsW()` pasa un
   punto a la escena; los cables `xd_rtv_*_r` tienen las muestras en coordenadas locales.
 - **Terraza comunitaria**: `buildTerrace(f,s)` ocupa el hueco de cada vivienda que falta (D, C, B por este orden); puerta `ter:<planta><lado>`.
-- Las casas adosadas no usan nada de esto. Tras tocar datos o geometría, prueba como mínimo 4 × 4, 8 × 4, 5 × 4 estrella, 2 × 1 y las casas.
+- Las casas adosadas no usan nada de esto. Tras tocar datos o geometría, prueba como mínimo 4 × 4, 8 × 4, 5 × 4 estrella, 2 × 1 y las casas, con
+  viviendas de 2, 3 y 4 dormitorios; `__ICT.BEND` y las incidencias de `coaxReport()` deben quedar vacíos.
 
 ## Modelo de casas adosadas (`cases.html`)
 
@@ -206,7 +220,7 @@ después de `js/app.js` y **redefine funciones** (`buildArchitecture`, `buildLan
   Sótano entre x = −20 y el **tall transversal** (`KC.xc` = 26,5); rampa a la izquierda; RITU y torre a la derecha. El
   tall es la opción `S.cut` (las piezas con `cut:true/false` se muestran según el estado).
 - **Distribución**: casas de 10 × 7,5 m (`KC.D`). `cases.js` parte de la disposición A y desplaza el tabique principal 1,1 m (`HAB.dw`) y la sala,
-  la cocina y la fachada trasera 1,5 m (`HAB.db`); ajusta `ENVANS`, `XTR`, `CX`, `CXG` y `PPOS`. En el edificio `HAB` es 0. En `buildFurniture()`,
+  la cocina y la fachada trasera 1,5 m (`HAB.db`); ajusta `ENVANS`, `XTR`, `CX`, `CXG` y `PPOS`. En el edificio `HAB` tiene sus propios valores (`js/coaxial.js`). En `buildFurniture()`,
   `q` es el desplazamiento de la estancia; el baño (`bathC`) y los armarios son propios de las casas.
 - **Piscinas** (`POOLS`, `buildPool()`): casas 1 y 4, semienterradas; el vaso baja solo a −0,80 porque debajo está el aparcamiento.
 - **Grupos girados** (`ROOT`/`withRoot()` de `app.js`): cada pareja de casas es un grupo `PG[i]` girado ±90° y, dentro,
@@ -299,12 +313,13 @@ Cómo funcionan en la web:
 - PAU de TBA coaxial: repartidor 2D 519602 bajo el PAU de RTV; entrada libre con carga 4061 (no hay operador de cable), salidas
   de izquierda a derecha (lógica) a sala y dorm. 1.
 - PAU de RTV (519534): cable blanco a la entrada, cable negro (reserva) a la **entrada cargada** (75 Ω interna, sin carga
-  externa); los dos entran por debajo con una U de 33 mm. Salidas asignadas de izquierda a derecha (lógica) a cocina, sala, dorm. 2 y 1.
+  externa); los dos entran por debajo con una U de 33 mm. Salidas asignadas de izquierda a derecha (lógica) a cocina, sala, dorm. 2 y 1 en las casas;
+  en el edificio, en el orden `distOf(u).rtv`. Con 3 dormitorios es un 519535 (5 salidas) y con 4 un 519536 (6 salidas), medidos sobre el plano de la ficha.
 - Derivadores: la señal baja desde la cubierta, así que la **pérdida de derivación crece al subir**
   (`TAPF`: 1.ª 12 dB 519342, 2.ª 16 dB 519343, 3.ª 20 dB 519344, 4.ª 24 dB 519345); la 1.ª cierra el paso con carga.
 - Canalizaciones (RD 346/2011): externa y enlace inferior 4 × Ø63 (`ALX`), enlace superior 2 × Ø40, principal 6 × Ø50
   (de 5 a 8 según los PAU; `RX`, `RZ`, `RPR`), secundaria 4 × Ø25 hasta un registro de pas por lado + 3 × Ø25 por vivienda, interior Ø20 (`RIT`).
-- Red de pares: STDP con regletas Krone y manguera de 50 pares (RD 346/2011, factor 1,2); en el RTR, roseta doble RJ45
+- Red de pares: STDP con regletas Krone y manguera de 25 a 100 pares según las líneas (RD 346/2011, factor 1,2); en el RTR, roseta doble RJ45
   y multiplexor con teléfono solo en las BAT dobles de sala y dormitorio 1.
 - Fondo: cielo calculado según la hora (`S.hour`, `gfxHour()`), terreno y montañas 3D con niebla aérea; en «Només ICT» y con
   plantas o viviendas aisladas, fondo de estudio azul petróleo.

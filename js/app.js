@@ -530,8 +530,8 @@ function ctoView(k){
 
 /* ---------- telefonia per parells (STDP, RD 346/2011 annex II, xarxa de cables de parells) ----------
    Regletes tipus Krone (LSA, connexió per desplaçament d'aïllant) de 10 parells. Demanda: 16 habitatges × 2 línies
-   + local 3 + serveis comuns 2 = 37 línies; × 1,2 = 44,4 → mànega normalitzada de 50 parells (5 regletes de sortida).
-   Regletes d'entrada: 1,5 × 50 = 75 → 8 regletes (80 parells). A cada planta, sangrat de 10 parells cap a una regleta
+   + 4 locals × 3 + serveis comuns 2 = 46 línies; × 1,2 = 55,2 → mànega normalitzada de 75 parells (8 regletes de sortida).
+   Regletes d'entrada: 1,5 × 75 = 112,5 → 12 regletes (120 parells). A cada planta, sangrat de 10 parells cap a una regleta
    del registre secundari: 8 connectats a les quatre escomeses de 2 parells i 2 lliures. */
 const KR={L:0.125, h:0.022, d:0.032, pitch:0.034};
 const KRI={xl:2.7725, xr:3.1275, yTop:1.80, zb:-4.71, xm:2.95};
@@ -564,7 +564,7 @@ function wire(el, pts, color, r=CBL.pair.d/2){ return ictMesh(tubeGeo(P(pts),r,6
 /* regletes d'entrada i de sortida, rètols i ponts [regleta d'entrada, parell, regleta de sortida, parell] (el model de cases ho canvia) */
 const KRP={nin:8, nout:5, lin:['OPERADOR','entrada · 80 parells'], lout:['EDIFICI','sortida · 50 parells'],
   J:[[0,2,0,1],[1,5,0,4],[2,1,1,3],[3,7,2,2],[4,3,3,6],[5,8,1,8],[6,4,2,7]]};
-if(MODEL==='edifici' && CONF.N!==16){
+if(MODEL==='edifici'){
   Object.assign(KRP,{nin:CONF.nin, nout:CONF.nout, lin:['OPERADOR',`entrada · ${CONF.nin*10} parells`], lout:['EDIFICI',`sortida · ${CONF.pt} parells`]});
   const n=Math.min(7,UNITS.length);   // fins a set línies d'alta, del parell de la planta de cada habitatge (CONF.ppf per planta)
   KRP.J=Array.from({length:n},(_,i)=>{ const u=UNITS[Math.floor(i*UNITS.length/n)], q=CONF.ppf*(u.f-1)+2*SIDES.indexOf(u.s); return [Math.floor(i*CONF.nin/n),[2,5,1,7,3,8,4][i],Math.floor(q/10),q%10+1]; });
@@ -888,9 +888,14 @@ function pauFoPos(u){
    sis connectors F cap avall (entrada, entrada carregada i 4 sortides, a 17 mm). El model no es reflecteix (serigrafia):
    a les vivendes C i D està girat 180°, així que l'ordre dels ports en x depèn de l'habitatge. at(n): boca del port n. */
 const PRD={in:-0.0426, inc:-0.0256, o1:-0.0086, o2:0.0084, o3:0.0254, o4:0.0424};
+/* habitatges de 3 i 4 dormitoris: PAU de 5 i 6 sortides (519535 i 519536), procedurals. Posicions dels ports i amplada (W)
+   mesurades sobre el dibuix del full tècnic DS11220014, amb el pas de 17 mm entre sortides: valors aproximats */
+const PRD5={in:-0.0787, o1:-0.0450, o2:-0.0280, o3:-0.0110, o4:0.0060, o5:0.0230, inc:0.0403}, PRD6={in:-0.0810, o1:-0.0460, o2:-0.0290, o3:-0.0120, o4:0.0050, o5:0.0220, o6:0.0390, inc:0.0757};
+const PRW={5:0.158, 6:0.174};
+const pauRtvD = u => ({5:PRD5, 6:PRD6})[(u.nd||2)+2]||PRD;
 function pauRtvPos(u){
   const sz=SZ(u), rot=sz<0?Math.PI:0, q=new THREE.Quaternion().setFromAxisAngle(UP,rot);
-  const pt=n=>(modelPoint('pauRtv',n)||new THREE.Vector3(PRD[n],-0.0267,0.009)).applyQuaternion(q);
+  const T=pauRtvD(u), pt=n=>((T===PRD&&modelPoint('pauRtv',n))||new THREE.Vector3(T[n],-0.0267,0.009)).applyQuaternion(q);
   const PO=new THREE.Vector3(mx(u,-3.48),yb(u.f)+1.60,mz(u,-4.722));
   return {PO, rot, at:n=>PO.clone().add(pt(n))};
 }
@@ -968,7 +973,8 @@ const PPOS = {
 };
 /* desplaçament (m) cap al fons respecte de la disposició A de l'edifici: dw, envà principal i el que s'hi recolza als dormitoris;
    db, sala, cuina i bany. A l'edifici són 0; les cases, més fondes, els canvien (js/cases.js) */
-const HAB={dw:0, db:0};
+/* sx, sz: la sala; kx: la cuina; px: el dormitori principal i l'ordinador. Són els de les plantes tipus de l'edifici (js/coaxial.js) */
+const HAB={dw:0, db:0, sx:0, sz:0, kx:0, px:0};
 function dedupe(pts){ const o=[]; for(const p of pts){ const l=o[o.length-1]; if(!l || Math.hypot(l[0]-p[0],l[1]-p[1],l[2]-p[2])>1e-4) o.push(p); } return o; }
 
 /* multiplexor passiu RJ45 de l'RTR (1 entrada, 8 sortides telefòniques i 1 sortida ADSL), 142 × 60 × 24 mm.
@@ -1143,13 +1149,23 @@ function batPlate(el,t,dbl,C,N){
   return fo;
 }
 function buildInterior(u){
-  const y=yb(u.f), U=u.id, X=x=>mx(u,x), Z=z=>mz(u,z), sz=SZ(u), XB=x=>X(x-HAB.db);   // XB: equips de la sala
+  const y=yb(u.f), U=u.id, X=x=>mx(u,x), Z=z=>mz(u,z), sz=SZ(u), XB=x=>X(x-HAB.db+HAB.sx), ZS=z=>Z(z+HAB.sz), XP=x=>X(x+HAB.px), DI=distOf(u);   // XB, ZS: equips de la sala; XP: ordinador
   /* PAU i elements dins del RTR */
   /* PAU + repartidor de RTV (Televes 519534): entrada ← cable 1 (blanc), entrada carregada ← cable 2 (negre, en reserva),
      4 sortides → preses. Les sortides s'assignen d'esquerra a dreta (coordenades lògiques) a cuina, sala, dormitori 2 i 1. */
   const SZV=V(0,0,sz);
   const P0=`pau_rtv_${U}`, PR=pauRtvPos(u);
-  if(MODELS.pauRtv.scene){
+  if(pauRtvD(u)!==PRD){                                                                                                     // 5 o 6 sortides: cos de zamak amb orelles
+    const T=pauRtvD(u), n=presesOf(u).filter(p=>p.t==='rtv').length, w=PRW[n], cx=(T.in+T.inc)/2, at=(x,yy,z)=>V(PR.PO.x+(cx+x)*sz,PR.PO.y+yy,PR.PO.z+sz*z), parts=[], ZK=0xC2C6C9;
+    const add=(g,p,c=ZK)=>parts.push([g,new THREE.Matrix4().makeTranslation(p.x,p.y,p.z),c]);
+    add(rrectGeo(w,0.0263,0.018,0.003,0.0012),at(0,0,0.009)); for(const e of [-1,1]) add(rrectGeo(0.014,0.018,0.006,0.0045,0.0008),at(e*(w/2-0.010),0.020,0.003));
+    for(const e of [-1,1]) add(new THREE.CylinderGeometry(0.0034,0.0034,0.0015,16).rotateX(Math.PI/2),at(e*(w/2-0.010),0.022,0.0064),0x8E9499);
+    addProxy(ictMesh(mergeParts(parts),0xFFFFFF,P0,{std:{roughness:0.42,metalness:0.55,vertexColors:true}}),new THREE.BoxGeometry(w+0.03,0.10,0.05).translate(at(0,0,0).x,PR.PO.y-0.01,PR.PO.z+sz*0.02));
+    const tx=_texCache['pau'+n] ||= canvasTex(1024,128,(g,W2)=>{ const k=W2/(w-0.01), X2=x=>(x-cx)*k+W2/2; g.fillStyle='#33373B'; g.textAlign='left'; g.font='600 30px Arial, sans-serif'; g.fillText(`PAU REPART ${n}D   5-2400 MHz   ${PAURTV[n].db}`,150,42);
+      g.textAlign='center'; g.font='700 40px Arial, sans-serif'; for(const [q,x] of Object.entries(T)) g.fillText(q==='in'?'↑':q==='inc'?'Ω':'↓',X2(x),108); });
+    rPlane(P0,w-0.01,0.0213,at(0,0,0.0183),SZV,tx,{opacity:0.999});
+    for(const k of Object.keys(T)) fFemale(P0,PR.at(k).add(V(0,0.0145,0)),V(0,-1,0));
+  } else if(MODELS.pauRtv.scene){
     const ms=placeModel('pauRtv',P0,PR.PO.x,PR.PO.y,PR.PO.z,{},PR.rot);
     addProxy(ms[0],new THREE.BoxGeometry(0.14,0.10,0.05).translate(PR.PO.x,PR.PO.y-0.01,PR.PO.z+sz*0.02));                  // zona de selecció
   } else {
@@ -1158,9 +1174,9 @@ function buildInterior(u){
   }
   const pPlug=(el,n)=>coaxPlug(el,PR.at(n).add(V(0,0.004,0)),V(0,-1,0));
   pPlug(`xs_rtv_${U}`,'in'); pPlug(`xs_rtv_${U}`,'inc');                                     // connectors F dels cables de dispersió
-  const outs=['o1','o2','o3','o4'].map(n=>[n,X(PR.at(n).x)]).sort((a,b)=>a[1]-b[1]);
+  const outs=Object.keys(pauRtvD(u)).filter(n=>/^o/.test(n)).map(n=>[n,X(PR.at(n).x)]).sort((a,b)=>a[1]-b[1]);
   const RTVOUT={}, RTVTAIL={};
-  ['rtv_cuina','rtv_sala','rtv_d2','rtv_d1'].forEach((k,i)=>{ RTVOUT[k]=outs[i][1]; RTVTAIL[k]=pPlug(`xi_rtv_${U}`,outs[i][0]); });
+  DI.rtv.forEach((k,i)=>{ RTVOUT[k]=outs[i][1]; RTVTAIL[k]=pPlug(`xi_rtv_${U}`,outs[i][0]); });
   /* PAU de fibra òptica (Televes 231502, sense logotip): 119 × 94 × 33 mm, cargolat a la paret del fons del RTR.
      Sortides SC/APC per la base (1 i 2 davant, 3 i 4 darrere); porta els 2 adaptadors de sèrie a les sortides 1 i 2.
      La sortida 1 cau sempre a X(-3.16), sigui quina sigui l'orientació de l'habitatge. */
@@ -1239,9 +1255,9 @@ function buildInterior(u){
     const [a,b]=XTR.conf, zc=XTR.z1-0.04;
     tube(`ci_${U}`,[[X(-2.74),y+1.143,Z(-4.505)],[X(-2.74),y+0.35,Z(-4.505)],[X(a+0.025+DINS),y+0.35,Z(-4.505)]],RIT,{R:CX.R, mouth:2});
     regBox(`rconf_${U}`,0.3,0.3,0.08,X((a+b)/2),y+0.35,Z(zc),0x8D9AA8,0xB7C1CC,sz); }
-  CXR.forEach(({k})=>{
-    const q=PPOS[k], xt=X(q.x), qz=Z(q.z-q.dir*CX.rec), dir=q.dir*sz;
-    const p=PRESES.find(o=>o.k===k), T=PTYPE[p.t], pid=`${k}_${U}`;
+  DI.CXR.forEach(({k})=>{
+    const q=DI.PPOS[k], xt=X(q.x), qz=Z(q.z-q.dir*CX.rec), dir=q.dir*sz;
+    const p=presesOf(u).find(o=>o.k===k), T=PTYPE[p.t], pid=`${k}_${U}`;
     if(p.t==='rtv'||p.t==='tba') buildCoaxBranch(u,k,p.t==='rtv'?RTVTAIL[k]:TBATAIL[k],p.t==='rtv'?`pau_rtv_${U}`:`div_tba_${U}`,T);
     else {
       const rt=buildBranchTube(u,k,T), from=p.t==='fo'?`pau_fo_${U}`:`pau_pt_${U}`, el2=`${T.net}_${U}`;
@@ -1251,11 +1267,11 @@ function buildInterior(u){
         if(p.t==='fo') src=[PF_TAIL,[PF_TAIL[0],PF_TAIL[1]-0.035,PF_TAIL[2]]];
         /* sortida recta de 3,5–4,5 cm alineada amb el connector abans de corbar (radi del Cat 6: 25 mm) */
         else if(MUXOUT[key]){ const pl=muxPlug(el2,MUXOUT[key]); src=[pl,[pl[0],pl[1],pl[2]+sz*0.045]]; }
-        else { const pl=rj45(el2,V(X(PATCHED[key]??FREEEND[key]),CPY-0.002,CPZ),V(0,1,0),SZV.clone());   // a l'empalmament del latiguillo o connector lliure
+        else { const pl=rj45(el2,V(X(PATCHED[key]??DI.free[key]),CPY-0.002,CPZ),V(0,1,0),SZV.clone());   // a l'empalmament del latiguillo o connector lliure
           src=[pl,[pl[0],pl[1]-0.035,pl[2]]]; }
         /* avança fins a la fila del seu tub, hi baixa i surt pel lateral del RTR */
         const S0=src[src.length-1], [,my,mz0]=sh[0], se=sh[sh.length-1];
-        cable(`xi_${k}${ab}_${U}`, el2, [...src,[S0[0],S0[1],mz0],[S0[0],my,mz0],...sh.slice(1),[se[0],se[1]-0.03,se[2]]],
+        cable(`xi_${k}${ab}_${U}`, el2, [...src.slice(0,-1),...(MUXOUT[key]?[S0,[S0[0],S0[1],mz0]]:rowShift(S0,mz0,CBL.cat6.rb,0.015)),[S0[0],my,mz0],...sh.slice(1),[se[0],se[1]-0.03,se[2]]],
           {tram:'int',tech:T.tech,svc:T.svc, from, to:`bat_${pid}`, via:`ci_${U}`}).userData.branch=pid;
       }
     }
@@ -1290,7 +1306,7 @@ function buildInterior(u){
   const jackBack=(box,cx,[x,h],zb,frame)=>{ const lx=(XB(x)-XB(cx))*sz;                         // boca RJ45 al panell posterior
     box(0.0165,0.0145,0.0012,lx,h,zb-0.0004,frame); box(0.0125,0.0095,0.0014,lx,h,zb-0.0006,0x0E0F10); box(0.009,0.0012,0.0016,lx,h-0.0036,zb-0.0006,0xD9B44A); };
   /* ONT: xassís blanc arrodonit, base de peu, franja de ventilació i 4 LED d'estat */
-  devBuild(`ont_${U}`,devM(XB(ONTX),SHY,Z(-1.60)),({box,rr})=>{
+  devBuild(`ont_${U}`,devM(XB(ONTX),SHY,ZS(-1.60)),({box,rr})=>{
     rr(0.24,0.18,0.085,0.012,0.004,0,0.10,0,0xF4F5F7);
     box(0.20,0.014,0.095,0,0.007,0,0xDCDFE4);
     box(0.22,0.005,0.088,0,0.165,0,0xE2E5EA);
@@ -1301,7 +1317,7 @@ function buildInterior(u){
     for(let i=0;i<9;i++) box(0.12,0.003,0.001,0,0.09+i*0.009,-0.0425,0xC4C9D0);                 // reixeta posterior
   },[[0.26,0.22,0.14,0,0.10,0]]);
   /* Encaminador Wi-Fi: cos fosc bisellat, frontal inclinat amb LEDs, 3 antenes articulades i, al darrere, 1 WAN i 4 LAN */
-  devBuild(`router_${U}`,devM(XB(ROUX),SHY,Z(ROUZ+0.09)),({box,rr,cyl})=>{
+  devBuild(`router_${U}`,devM(XB(ROUX),SHY,ZS(ROUZ+0.09)),({box,rr,cyl})=>{
     rr(0.28,0.052,0.18,0.01,0.004,0,0.032,0,0x2A2F36);
     box(0.26,0.008,0.16,0,0.004,0,0x1B1E22);
     box(0.24,0.012,0.006,0,0.032,0.089,0x1A1D21);
@@ -1312,21 +1328,21 @@ function buildInterior(u){
       rr(0.014,0.20,0.007,0.004,0.0015,ax,0.150,-0.09,0x262B31,-0.12);
     }
   },[[0.30,0.24,0.22,0,0.12,0]]);
-  const BACK=V(0,0,-sz), backPlug=(el,[x,h],zb)=>rj45(el,V(XB(x),SHY+h,Z(zb+RJD)),V(0,0,sz),UP);   // mascle endollat al panell posterior
+  const BACK=V(0,0,-sz), backPlug=(el,[x,h],zb)=>rj45(el,V(XB(x),SHY+h,ZS(zb+RJD)),V(0,0,sz),UP);   // mascle endollat al panell posterior
   const softTo=(key,el,pts,t0,t1,o)=>cable(key,el,pts,Object.assign({tram:'usr',soft:[t0,t1]},o)), IN=[0,0,sz], OUT=[0,0,-sz];   // IN: cap a la sala; OUT: cap a la paret
   /* latiguillo SC/APC: surt de la presa òptica, puja per la ranura del prestatge i entra al port òptic del darrere de l'ONT */
-  { const mate=scAdapter(`ont_${U}`,V(XB(OP.fo[0]),SHY+OP.fo[1],Z(ONTZ-0.0032)),V(0,0,sz),V(1,0,0),true), ot=scPlug(`ont_${U}`,mate,BACK,V(1,0,0)), b=FO_BAT;
-    softTo(`patch_fo_${U}`,`ont_${U}`,[b,[b[0],y+0.42,Z(-1.664)],[XB(-5.875),y+0.67,Z(-1.70)],[XB(-5.80),y+0.92,Z(-1.722)],ot],IN,IN,{tech:'fo',svc:'fo', from:`bat_fo_sala_${U}`, to:`ont_${U}`}); }
+  { const mate=scAdapter(`ont_${U}`,V(XB(OP.fo[0]),SHY+OP.fo[1],ZS(ONTZ-0.0032)),V(0,0,sz),V(1,0,0),true), ot=scPlug(`ont_${U}`,mate,BACK,V(1,0,0)), b=FO_BAT;
+    softTo(`patch_fo_${U}`,`ont_${U}`,[b,[b[0],y+0.42,ZS(-1.664)],[XB(-5.875),y+0.67,ZS(-1.70)],[XB(-5.80),y+0.92,ZS(-1.722)],ot],IN,IN,{tech:'fo',svc:'fo', from:`bat_fo_sala_${U}`, to:`ont_${U}`}); }
   /* latiguillo Ethernet ONT → WAN de l'encaminador: fa una U per darrere dels dos equips */
   { const a=backPlug(`router_${U}`,OP.lan,ONTZ), b=backPlug(`router_${U}`,RP.wan,ROUZ);
-    softTo(`patch_eth_${U}`,`router_${U}`,[a,[XB(-5.925),SHY+0.025,Z(-1.722)],[XB(-6.015),SHY+0.013,Z(-1.724)],b],OUT,IN,{tech:'pt',svc:'fo', from:`ont_${U}`, to:`router_${U}`}); }
+    softTo(`patch_eth_${U}`,`router_${U}`,[a,[XB(-5.925),SHY+0.025,ZS(-1.722)],[XB(-6.015),SHY+0.013,ZS(-1.724)],b],OUT,IN,{tech:'pt',svc:'fo', from:`ont_${U}`, to:`router_${U}`}); }
   /* latiguillos endollats a les boques de les BAT (la més propera al recorregut original) */
   const near=(el,x,t)=>BATP[el].filter(q=>q.t===t).sort((a,b)=>Math.abs(a.p.x-x)-Math.abs(b.p.x-x))[0];
   const plugRJ=(el,q)=>V(...rj45(el,q.p,q.n.clone().negate(),V(0,-1,0))).addScaledVector(q.n,-0.006).toArray();   // el cable comença 6 mm dins del caputxó
   { const pl=plugRJ(`router_${U}`,near(`bat_dat_sala_${U}`,XB(-6.25),'rj45')), a=backPlug(`router_${U}`,RP.lan[0],ROUZ);
-    softTo(`patch_ret_${U}`,`router_${U}`,[a,[XB(-6.243),y+0.92,Z(-1.722)],[XB(-6.268),y+0.66,Z(-1.708)],[pl[0],y+0.42,Z(-1.668)],pl],OUT,OUT,{tech:'pt',svc:'pt', from:`router_${U}`, to:`bat_dat_sala_${U}`}); }
+    softTo(`patch_ret_${U}`,`router_${U}`,[a,[XB(-6.243),y+0.92,ZS(-1.722)],[XB(-6.268),y+0.66,ZS(-1.708)],[pl[0],y+0.42,ZS(-1.668)],pl],OUT,OUT,{tech:'pt',svc:'pt', from:`router_${U}`, to:`bat_dat_sala_${U}`}); }
   /* Televisor 50" (112 × 64 cm): marc ultrafí, cos posterior escalonat, pedestal d'alumini i pantalla amb imatge */
-  { const el=`tv_${U}`, tx=XB(-7.1), tz=Z(-1.35);
+  { const el=`tv_${U}`, tx=XB(-7.1), tz=ZS(-1.35);
     const pX=(XB(-6.92)-tx)*sz;                                                                   // panell de connectors (x del model)
     devBuild(el,devM(tx,y+0.45,tz),({box,rr})=>{
       rr(0.38,0.18,0.012,0.016,0.003,0,0.006,0.01,0x353B42,Math.PI/2);                            // base del pedestal arrodonida en planta
@@ -1350,13 +1366,13 @@ function buildInterior(u){
     const hs=rMesh(el,new THREE.SphereGeometry(0.0072,28,10,0,Math.PI*2,0,Math.PI/2),MET,'zamak'); hs.position.copy(e).add(V(0,0.004,0));   // cap arrodonit
     rCyl(el,0.0062,0.0008,e.clone().add(V(0,-0.0094,0)),UP,0x6E7378,'zamakDark',{seg:28});        // junta
     rCyl(el,0.0062,0.016,e.clone().add(V(0,-0.0178,0)),UP,BOOT,'plastic',{seg:28,r2:0.0071});     // caputxó
-    const st=e.clone().add(V(0,-0.02,0)), bk=Z(-1.389);
+    const st=e.clone().add(V(0,-0.02,0)), bk=ZS(-1.389);
     /* l'altre extrem entra per darrere del televisor, al panell de connectors (IEC recte) */
     const te=d=>V(XB(-6.92),y+0.67,bk-sz*d);
     rCyl(el,0.0085,0.002,te(0.001),q.n,0x2A2D31,'plastic',{seg:24}); rCyl(el,0.0068,0.014,te(0.009),q.n,MET,'zamak',{seg:28}); rCyl(el,0.0062,0.018,te(0.025),q.n,BOOT,'plastic',{seg:28});
-    softTo(`tv_patch_${U}`,el,[st.toArray(),[st.x,y+0.2904,Z(-1.7066)],[st.x,y+0.2777,Z(-1.6785)],[st.x,y+0.2837,Z(-1.6539)],[st.x,y+0.3068,Z(-1.6316)],[XB(-6.945),y+0.53,Z(-1.575)],te(0.032).toArray()],[0,-1,0],IN,{tech:'coax',svc:'rtv', from:`bat_rtv_sala_${U}`, to:el}); }
+    softTo(`tv_patch_${U}`,el,[st.toArray(),[st.x,y+0.2904,ZS(-1.7066)],[st.x,y+0.2777,ZS(-1.6785)],[st.x,y+0.2837,ZS(-1.6539)],[st.x,y+0.3068,ZS(-1.6316)],[XB(-6.945),y+0.53,ZS(-1.575)],te(0.032).toArray()],[0,-1,0],IN,{tech:'coax',svc:'rtv', from:`bat_rtv_sala_${U}`, to:el}); }
   /* Ordinador de sobretaula: monitor 24" amb peu ergonòmic, pantalla, teclat, ratolí i torre ATX detallada sota la taula */
-  { const el=`pc_${U}`, mx0=X(-2.78), mz0=Z(2.19), tx=X(-2.54), tz=Z(2.27), ioX=(X(-2.595)-tx)*sz;
+  { const el=`pc_${U}`, mx0=XP(-2.78), mz0=Z(2.19), tx=XP(-2.54), tz=Z(2.27), ioX=(XP(-2.595)-tx)*sz;
     devBuild(el,devM(mx0,y+0.72,mz0),({box,rr,cyl})=>{
       /* monitor 24" (54 × 32 cm) amb suport inclinat i base bisellada */
       rr(0.21,0.155,0.009,0.016,0.0025,0,0.0045,0.02,0x2A2F36,Math.PI/2);                         // base arrodonida en planta
@@ -1394,8 +1410,8 @@ function buildInterior(u){
       box(0.0165,0.0145,0.0012,ioX,0.24,-0.2194,0xC9CCCF); box(0.0125,0.0095,0.0014,ioX,0.24,-0.2196,0x0E0F10);   // boca RJ45
     },[[0.23,0.46,0.45,0,0.23,0]]);
   }
-  { const pl=plugRJ(`pc_${U}`,near(`bat_dat_d1_${U}`,X(-3.44),'rj45')), b=rj45(`pc_${U}`,V(X(-2.595),y+0.24,Z(2.27-0.219+RJD)),V(0,0,sz),UP);
-    softTo(`pc_patch_${U}`,`pc_${U}`,[pl,[X(-3.47),y+0.26,Z(1.745)],[X(-3.36),y+0.06,Z(1.79)],[X(-3.12),y+0.016,Z(1.83)],[X(-2.80),y+0.018,Z(1.89)],[X(-2.625),y+0.12,Z(1.955)],b],IN,IN,{tech:'pt',svc:'pt', from:`bat_dat_d1_${U}`, to:`pc_${U}`}); }
+  { const pl=plugRJ(`pc_${U}`,near(`bat_dat_d1_${U}`,XP(-3.44),'rj45')), b=rj45(`pc_${U}`,V(XP(-2.595),y+0.24,Z(2.27-0.219+RJD)),V(0,0,sz),UP);
+    softTo(`pc_patch_${U}`,`pc_${U}`,[pl,[XP(-3.47),y+0.26,Z(1.745)],[XP(-3.36),y+0.06,Z(1.79)],[XP(-3.12),y+0.016,Z(1.83)],[XP(-2.80),y+0.018,Z(1.89)],[XP(-2.625),y+0.12,Z(1.955)],b],IN,IN,{tech:'pt',svc:'pt', from:`bat_dat_d1_${U}`, to:`pc_${U}`}); }
 }
 
 /* ===================================================================
@@ -1670,18 +1686,18 @@ function renderSelGlow(){
 /* vista de conjunt pensada per a quatre plantes: amb una altra alçada, el centre puja o baixa i la distància s'hi adapta */
 const viewH = v => { if(DYR){ const d=v.p.clone().sub(v.t).multiplyScalar(1+0.10*(NF-4)); v.t.y+=DYR/2; v.p.copy(v.t).add(d); } return v; };
 const VIEWS = {
-  start:   ()=>viewH(camera&&camera.aspect<1 ? {p:V(10,16,46+30*(1-camera.aspect)), t:V(-0.5,9.0,-5)} : {p:V(12,15,39), t:V(-0.5,9.2,-5)}),
-  building:()=>viewH({p:V(30,19,34), t:V(-0.5,9.6,-5)}),
+  start:   ()=>viewH(camera&&camera.aspect<1 ? {p:V(12,17,54+36*(1-camera.aspect)), t:V(0,9.0,-5)} : {p:V(15,16.5,45), t:V(0,9.2,-5)}),
+  building:()=>viewH({p:V(35,21,39), t:V(0,9.6,-5)}),
   entry:   ()=>({p:V(4.9,1.75,3.9), t:V(1.4,1.05,-2.6)}),
   roof:    ()=>({p:V(7.5,25.5+DYR,10.5), t:V(-2.6,18.4+DYR,-4)}),
-  basement:()=>({p:V(6,13,15), t:V(2.2,-3,-9)}),
+  basement:()=>({p:V(8,16,17), t:V(2.2,-3,-9)}),
   floor:   ()=>{ const f=S.floor, y=yb(f);
     if(f===ROOF) return {p:V(9,22.5+DYR,10), t:V(-0.5,16.2+DYR,-3)};
     if(f===-1) return VIEWS.basement();
-    return {p:V(4,y+12,12.5), t:V(0,y+0.4,-5)}; },
+    return {p:V(4,y+16,14), t:V(0,y+0.4,-5)}; },
   ritsElec:()=>({p:ritsW(V(1.25,17.55,-3.05)), t:ritsW(V(3.25,16.35,-3.35))}),
   ritsIn:  ()=>({p:ritsW(V(1.75,17.85,-2.45)), t:ritsW(V(1.40,16.20,-4.55))}),
-  home:    ()=>{ const u=UNIT(curUnit()||'2A'), y=yb(u.f), x=mx(u,-5); return {p:V(x+mx(u,1.2),y+10.2,mz(u,8.6)), t:V(x,y+0.2,mz(u,-0.1))}; }
+  home:    ()=>{ const u=UNIT(curUnit()||'2A'), y=yb(u.f), x=mx(u,-6.7); return {p:V(x+mx(u,1.2),y+12.2,mz(u,9.4)), t:V(x,y+0.2,mz(u,0.1))}; }
 };
 let camAnim=null;
 function flyTo(p,t){
@@ -2060,7 +2076,7 @@ function renderInfo(){
   const box=$('#infoPanel'), id=S.selected;
   if(!id){
     box.innerHTML = Q.active ? '' : `<div class="card"><h2>Benvingut/da</h2>
-    ${CFG.welcome || `<p>Aquest model mostra la <b>ICT</b> (infraestructura comuna de telecomunicacions) d'un edifici amb soterrani d'aparcament, planta baixa amb vestíbul i botiga, i ${NUMF[NF]} plantes amb ${nHab('un habitatge','# habitatges')} per planta (${llista(SIDES)}: ${CONF.N} habitatges)${TERR.length?' i terrassa comunitària':''}. La distribució de fibra és en <b>${CONF.star?'estrella':'arbre-branca'}</b>. Pots canviar-ho amb el botó <b>Configura</b>.</p>`}
+    ${CFG.welcome || `<p>Aquest model mostra la <b>ICT</b> (infraestructura comuna de telecomunicacions) d'un edifici amb soterrani d'aparcament, planta baixa amb vestíbul, locals comercials i oficines, i ${NUMF[NF]} plantes amb ${nHab('un habitatge','# habitatges')} per planta (${llista(SIDES)}: ${CONF.N} habitatges), de 2 a 4 dormitoris triats a l'atzar (${SIDES.map((k,i)=>`${k}: ${CONF.dorm[i]}`).join(', ')})${TERR.length?' i terrassa comunitària':''}. La distribució de fibra és en <b>${CONF.star?'estrella':'arbre-branca'}</b>. Pots canviar-ho amb el botó <b>Configura</b>.</p>`}
     <p><b>Com començar:</b></p><ol class="small"><li>Fes clic en un element de l'escena: se selecciona i la càmera s'hi apropa. El botó <b>◀</b> torna a la vista anterior.</li><li>Fes <b>doble clic</b> en una porta, un armari o una tapa per obrir-la; torna-hi a fer doble clic per tancar-la.</li><li>Amb la <b>barra de baix</b> canvies el mode de visualització, actives el senyal i tries l'hora del dia; a <b>Capes</b> tries què es veu i hi tens la llegenda de colors; amb <b>Vistes</b> vas a una planta, a ${MODEL==='cases'?'una casa':'un habitatge'} o a l'interior del ${CFG.rits}.</li><li>Quan acabis d'explorar, posa't a prova amb <b>Comprova què has après</b>.</li></ol>
     <p class="small muted">Famílies: 〰 xarxes (cables) · ◯ canalitzacions (tubs) · ▣ recintes i registres (locals i caixes) · ● punts de connexió i equips.</p></div>`;
     return;
@@ -2342,9 +2358,9 @@ function buildStaticUI(){
   $('#svcBox').innerHTML=Object.entries(SERVICES).map(([k,n])=>`<label class="opt"><input type="radio" name="svc" value="${k}" ${k==='all'?'checked':''}> ${esc(n)}</label>`).join('');
   $('#conceptsBody').innerHTML=CONCEPTS.map(([t,x])=>`<div class="concept"><h3>${esc(t)}</h3><p style="margin:2px 0">${x}</p></div>`).join('');
   $('#aboutBody').innerHTML=`<h3>Simplificacions i limitacions</h3><ul>${SIMPLIFICATIONS.map(s=>`<li>${esc(s)}</li>`).join('')}</ul>
-   ${CFG.about ?? `<h3>Configuració representada</h3><ul><li>RTV: torre de 6 m amb tres tirants i màstil amb antenes TDT, DAB i FM; parabòlica offset amb LNB doble (es pot amagar) → cinc coaxials independents per l\'enllaç superior → capçalera al RITS amb dos amplificadors de FI i mesclador (cable 1: terrestre + SAT A; cable 2: terrestre + SAT B) → dos cables de distribució en arbre-branca amb derivadors a cada registre secundari → dos cables de dispersió (blanc i negre) fins al PAU + repartidor (2 entrades F, una carregada; 4 sortides) → xarxa interior en estrella.</li>
+   ${CFG.about ?? `<h3>Configuració representada</h3><ul><li>RTV: torre de 6 m amb tres tirants i màstil amb antenes TDT, DAB i FM; parabòlica offset amb LNB doble (es pot amagar) → cinc coaxials independents per l\'enllaç superior → capçalera al RITS amb dos amplificadors de FI i mesclador (cable 1: terrestre + SAT A; cable 2: terrestre + SAT B) → dos cables de distribució en arbre-branca amb derivadors a cada registre secundari → dos cables de dispersió (blanc i negre) fins al PAU + repartidor (2 entrades F, una carregada; de 4 a 6 sortides) → xarxa interior en estrella.</li>
    <li>Fibra òptica: operador → arqueta → canalització externa → punt d'entrada general → enllaç inferior → registre principal òptic (punt d'interconnexió) → ${CONF.star?'un cable de dues fibres per habitatge, en estrella, que passa pels registres secundaris sense empalmaments':'cable multifibra de distribució → caixa de segregació amb empalmaments a cada planta → escomesa'} → roseta òptica (PAU) → fibra interior → presa òptica de la sala d'estar → ONT i encaminador (equips de l'usuari) → retorn per la BAT RJ45 doble fins al registre de terminació de xarxa → xarxa interior de parells trenats.</li>
-   <li>Preses de cada habitatge (dotació mínima): 4 de RTV, 6 registres de parells trenats (BAT doble a la sala i al dormitori 1), 2 coaxials de TBA (sala i dormitori 1), 1 de fibra òptica a la sala i 1 registre configurable al rebedor. El bany no en té.</li>
+   <li>Preses de cada habitatge (dotació mínima): una de RTV i un registre de parells trenats a la sala, la cuina i cada dormitori (BAT doble a la sala i al dormitori 1), 2 coaxials de TBA (sala i dormitori 1), 1 de fibra òptica a la sala i 1 registre configurable al rebedor. Els banys no en tenen.</li>
    <li>Parells (STDP): mànega de l'operador → ${CONF.nin} regletes Krone d'entrada → ponts → ${CONF.nout} regletes de sortida → mànega de ${CONF.pt} parells (${CONF.lin} línies × 1,2) → sangrat de ${CONF.ppf} parells a cada planta → regleta del registre secundari (${2*CONF.nh} parells connectats, ${PT_FREE} ${PT_FREE===1?'lliure':'lliures'}) → escomesa de 2 parells → dues rosetes RJ45 al PAU.</li></ul>
    <h3>Fonts tècniques</h3><ul><li>Reial decret 346/2011, d'11 de març, Reglament regulador de les infraestructures comunes de telecomunicacions (text consolidat, BOE-A-2011-5834): annex I (RTV), annex II (telefonia i banda ampla) i annex III (canalitzacions, recintes i elements complementaris; apartat 5.13 en la redacció de l'Ordre ECE/983/2019). <a href="https://www.boe.es/buscar/act.php?id=BOE-A-2011-5834" target="_blank" rel="noopener">boe.es</a></li></ul>
    <h3>Fonts dels models del RITS</h3><ul class="small">
@@ -2353,7 +2369,7 @@ function buildStaticUI(){
     <li>Mescladors Televes 740710 (TERR + SAT A + SAT B → OUT A i OUT B) i 745210 (MATV + FI → 1 sortida). <a href="https://www.televes.com/es/740710-mezclador-de-se-al-terrestre-y-2-satelites-3-entradas-matv-fi-fi.html" target="_blank" rel="noopener">televes.com</a></li>
     <li>Televes filtre LTE/5G 403201, càrregues 4061 (amb bloqueig de CC) i 4058, adaptador F‑F 4173, connector F roscat 417101 (perfil del plànol CAD07190354 i fotos de referència), cables T100 (exterior PE negre i interior PVC blanc). <a href="https://www.televes.com" target="_blank" rel="noopener">televes.com</a></li>
     <li>Recinte (porta, safata, alimentació elèctrica, il·luminació, ventilació, placa i anell de terra): RD 346/2011, annex III, apartats 5.5 i 7.1. El model en fa una representació orientativa; no n'acredita el compliment.</li></ul>
-   <h3>L'edifici del model</h3><p class="small">Edifici plurifamiliar entre mitgeres amb nucli central d'escala i ascensor: soterrani d'aparcament (16 places, rampa de vehicles, trasters i vestíbul d'independència), planta baixa (vestíbul, local de serveis, RITI i una botiga), ${NUMF[NF]} plantes amb ${nHab('un habitatge (A)','# habitatges ('+llista(SIDES)+')')}${TERR.length?' i terrassa comunitària':''} al voltant d'un distribuïdor comú i coberta transitable amb el RITS i les antenes. Les dimensions (forjats de 3 m entre plantes, escala de dos trams amb esglaons de 17 × 28 cm, portes de 0,9 m, cabina d'ascensor d'uns 1,4 × 1,9 m) són plausibles però <b>no constitueixen un projecte arquitectònic</b> ni acrediten el compliment del CTE (DB-SUA, DB-SI) ni de la normativa d'accessibilitat.</p>
+   <h3>L'edifici del model</h3><p class="small">Edifici plurifamiliar entre mitgeres amb nucli central d'escala i ascensor: soterrani d'aparcament (18 places, rampa de vehicles, trasters i vestíbul d'independència), planta baixa (vestíbul, local de serveis, RITI, tres locals comercials i oficines), ${NUMF[NF]} plantes amb ${nHab('un habitatge (A)','# habitatges ('+llista(SIDES)+')')}${TERR.length?' i terrassa comunitària':''} al voltant d'un distribuïdor comú i coberta transitable amb el RITS i les antenes. Les dimensions (forjats de 3 m entre plantes, escala de dos trams amb esglaons de 17 × 28 cm, portes de 0,9 m, cabina d'ascensor d'uns 1,4 × 1,9 m) són plausibles però <b>no constitueixen un projecte arquitectònic</b> ni acrediten el compliment del CTE (DB-SUA, DB-SI) ni de la normativa d'accessibilitat.</p>
    <ul class="small"><li>Tipologies generals d'habitatge plurifamiliar amb nucli central i distribuïdor (manuals de projecte i exemples docents d'arquitectura); dimensions d'escales i passos de referència del CTE DB-SUA 1 (consulta orientativa). <a href="https://www.codigotecnico.org" target="_blank" rel="noopener">codigotecnico.org</a></li></ul>
 `}
    <h3>Tecnologia</h3><p class="small">Pàgina web estàtica amb Three.js r160 inclòs (sense connexió a internet). Els models glTF dels equips es carreguen si la pàgina se serveix des d'un servidor web; si no, se'n mostra una versió simplificada.</p>`;
@@ -2580,19 +2596,19 @@ function loop(now){
 /* =====================================================================
    ARQUITECTURA DE L'EDIFICI
    Soterrani (aparcament), planta baixa (vestíbul, RITI, local de serveis,
-   botiga), de dues a vuit plantes amb un a quatre habitatges (A, B, C, D; CONF, a dades.js) i coberta.
-   Coordenades: x (amplada) -8..8, z (fondària) -15..5 (façana principal a z=5).
+   locals comercials i oficines: js/locals.js), de dues a vuit plantes amb un a quatre habitatges (A, B, C, D; CONF, a dades.js) i coberta.
+   Coordenades: x (amplada) -11,5..11,5, z (fondària) -15..5 (façana principal a z=5).
    Els habitatges es defineixen en coordenades de l'habitatge A i es reflecteixen:
    B (x → -x), D (z → -10-z) i C (x → -x, z → -10-z).
    ===================================================================== */
-const BLD = {x0:-8, x1:8, z0:-15, z1:5, H:2.8,
+const BLD = {x0:-11.5, x1:11.5, z0:-15, z1:5, H:2.8,
   core:{x0:-2, x1:2},
   stair:{x0:-2.0, x1:0.3, lL:[-2.0,-0.88], lR:[-0.82,0.3], z0:1.3, tread:0.28, n:8, zl:3.54, z1:4.75},
   lift:{x0:0.4, x1:1.9, z0:2.75, z1:4.75, wz0:2.65, dx0:0.75, dx1:1.65},
   pat:{x0:-0.2, x1:1.64, z0:-5.25, z1:-4.75, zf:-4.35},
   well:{x0:-2, x1:2, z0:-15, z1:-8},
-  bas:{x0:-8, x1:12.4, z0:-22, z1:5, ramp:{x0:8.3, x1:12.1, z0:-12, z1:5}}};
-if(MODEL==='edifici' && DYR>0) CFG.shadowC=[0,4+DYR/2,-5];
+  bas:{x0:-11.5, x1:15.9, z0:-22, z1:5, ramp:{x0:11.8, x1:15.6, z0:-12, z1:5}}};
+if(MODEL==='edifici' && DYR>0) CFG.shadowC=[0,4+DYR/2,-5]; if(MODEL==='edifici') CFG.shadowR=52;
 CFG.flightArea=()=>({...BLD.bas,bottom:yb(-1),roof:yb(ROOF)});
 const XS = u => (u.s==='A'||u.s==='D') ? 1 : -1;
 const ZM = u => (u.s==='C'||u.s==='D');
@@ -3016,8 +3032,8 @@ function buildArchitecture(){
 function buildGround(){
   const Gd={ground:true, floor:0};
   // terreny (amb buits per a l'edifici i la rampa)
-  aBoxB(-30,BLD.x0,-0.32,-0.16,-40,5,AM.ground,Gd); aBoxB(12.4,30,-0.32,-0.16,-40,5,AM.ground,Gd);
-  aBoxB(BLD.x0,12.4,-0.32,-0.16,-40,BLD.z0,AM.ground,Gd); aBoxB(8,12.4,-0.32,-0.16,BLD.z0,-12,AM.ground,Gd);
+  aBoxB(-30,BLD.x0,-0.32,-0.16,-40,5,AM.ground,Gd); aBoxB(BLD.bas.x1,30,-0.32,-0.16,-40,5,AM.ground,Gd);
+  aBoxB(BLD.x0,BLD.bas.x1,-0.32,-0.16,-40,BLD.z0,AM.ground,Gd); aBoxB(BLD.x1,BLD.bas.x1,-0.32,-0.16,BLD.z0,-12,AM.ground,Gd);
   aBoxB(-30,30,-0.32,-0.16,8.5,30,AM.street,Gd);
   // vorera (z 5..8.5) amb obertura sobre l'arqueta i la canalització externa (x 3.6..5.4, z 5..7.9)
   aBoxB(-30,3.55,-0.16,0,5,8.5,AM.side,Gd); aBoxB(5.45,30,-0.16,0,5,8.5,AM.side,Gd);
@@ -3025,7 +3041,7 @@ function buildGround(){
   aBoxB(3.6,5.4,-1.0,-0.95,5,7.9,AM.soil,Gd);
   aBoxB(3.55,3.6,-1.0,0,5,7.9,AM.soil,Gd); aBoxB(5.4,5.45,-1.0,0,5,7.9,AM.soil,Gd); aBoxB(3.55,5.45,-1.0,0,7.9,7.95,AM.soil,Gd);
   // gual del garatge a la vorera
-  aBoxB(8.3,12.1,-0.02,0.005,5.0,8.5,AM.lineY,Gd);
+  aBoxB(BLD.bas.ramp.x0,BLD.bas.ramp.x1,-0.02,0.005,5.0,8.5,AM.lineY,Gd);
 }
 
 /* ---------- PAISATGE DE FONS ----------
@@ -3043,39 +3059,39 @@ function buildLandscape(){
   // vorera i parc de l'altra banda, línies de la calçada
   aBoxB(-F,F,-0.16,-0.02,22,25,AM.side,Gd); aBoxB(-F,F,-0.16,-0.06,25,30.2,AM.ground,Gd);
   for(let x=-180;x<180;x+=5) aBoxB(x,x+2.6,-0.16,-0.150,15.6,15.75,AM.line,Gd);
-  for(const z of [10.9,19.6]) for(let x=-60;x<60;x+=5.5) if(!(z<12&&x>2&&x<14)) aBoxB(x,x+0.1,-0.16,-0.151,z<12?8.6:19.6,z<12?10.9:21.9,AM.line,Gd);
-  for(const [x,z,d,t,m] of [[-20.0,9.75,'+x','a4',AM.car4],[-14.5,9.75,'+x','corolla',AM.car3],[18.6,9.75,'+x','rav4',AM.car2],[-25.6,20.75,'-x','tesla',AM.car1],[-3.6,20.75,'-x','a4',AM.car3],[12.9,20.75,'-x','corolla',AM.car1]]) carModel(x,-0.16,z,d,t,m,Gd);
+  for(const z of [10.9,19.6]) for(let x=-60;x<60;x+=5.5) if(!(z<12&&x>2&&x<17)) aBoxB(x,x+0.1,-0.16,-0.151,z<12?8.6:19.6,z<12?10.9:21.9,AM.line,Gd);
+  for(const [x,z,d,t,m] of [[-20.0,9.75,'+x','a4',AM.car4],[-14.5,9.75,'+x','corolla',AM.car3],[20.4,9.75,'+x','rav4',AM.car2],[-25.6,20.75,'-x','tesla',AM.car1],[-3.6,20.75,'-x','a4',AM.car3],[12.9,20.75,'-x','corolla',AM.car1]]) carModel(x,-0.16,z,d,t,m,Gd);
   flushArch();
-  for(const [x,z,h] of [[-21,7.6,6.2],[-13.4,7.6,5.6],[17.2,7.6,5.8],[27,7.6,6.4],[-26,24,6.4],[-14,24,6],[4,24,5.6],[20,24,6.4],[33,24,6],[-14,-6,7.4],[-19,-15,8.4],[-12.5,-21,7],[17,-3,7],[22,-13,8.2],[16.4,-26,7.6],[-4,-29,8.4],[6,-33,7.4],[-24,-30,8.6],[27,-28,8.2],[-28,-4,7.8],[29,-6,7.4]]) plantTree(x,-0.16+(z>22?0.1:z>5?0.16:0),z,h);
-  entornBuild({zones:[[-24,-8.05,-26,4.9,-0.16],[12.5,24,-26,4.9,-0.16],[-8,12.4,-30,-22.3,-0.16],[-24,24,25.1,29.5,-0.06]], dens:26, avoid:(x,z)=>(z>1&&z<34)||(Math.abs(x)<34&&Math.abs(z+6)<40),
+  for(const [x,z,h] of [[-21,7.6,6.2],[-13.4,7.6,5.6],[18.6,7.6,5.8],[27,7.6,6.4],[-26,24,6.4],[-14,24,6],[4,24,5.6],[20,24,6.4],[33,24,6],[-17.5,-6,7.4],[-19,-15,8.4],[-15.5,-22,7],[20.5,-3,7],[22.5,-13,8.2],[18.4,-26,7.6],[-4,-29,8.4],[6,-33,7.4],[-24,-30,8.6],[27,-28,8.2],[-28,-4,7.8],[29,-6,7.4]]) plantTree(x,-0.16+(z>22?0.1:z>5?0.16:0),z,h);
+  entornBuild({zones:[[-24,BLD.x0-0.05,-26,4.9,-0.16],[BLD.bas.x1+0.1,24,-26,4.9,-0.16],[BLD.x0,BLD.bas.x1,-30,-22.3,-0.16],[-24,24,25.1,29.5,-0.06]], dens:26, avoid:(x,z)=>(z>1&&z<34)||(Math.abs(x)<34&&Math.abs(z+6)<40),
     lamps:[[-35,-21,-7,7,21,35],8.15,8.9,5.3,0], floorY:-3.4});
 }
 function landscapeVisibility(){ if(scene) entornVisibility(); }
 
 /* ---------- SOTERRANI: aparcament ---------- */
 function buildBasement(){
-  const y=-3, f=-1, o={floor:f}, ow={floor:f}, B=BLD.bas, H=2.8;
+  const y=-3, f=-1, o={floor:f}, ow={floor:f}, B=BLD.bas, H=2.8, xb=B.ramp.x0-0.3, xi=xb-0.25, xr=B.ramp.x1;   // xb: mur de la rampa; xi: la seva cara interior
   // terra
   aBoxB(B.x0,B.x1,y-0.2,y,B.z0,B.z1,AM.park,Object.assign({slab:true},o));
   // parets perimetrals (sota terra)
   WB(B.x0-0.25,B.x0,y,y+H+0.2,B.z0-0.25,B.z1,AM.concrete,ow);           // esquerra
-  WB(B.x0,8,y,y+H+0.2,4.75,5,AM.concrete,ow);                              // davant (sota la façana)
-  WB(7.75,8.3,y,y+H+0.2,-12,4.75,AM.concrete,ow);                          // mur entre el soterrani i la rampa
-  WB(12.1,12.4,y,y+H+0.2,-22,-12,AM.concrete,ow);
-  WB(B.x0,12.4,y,y+H+0.2,B.z0-0.25,B.z0,AM.concrete,ow);                   // fons
+  WB(B.x0,xb,y,y+H+0.2,4.75,5,AM.concrete,ow);                              // davant (sota la façana)
+  WB(xi,xb+0.3,y,y+H+0.2,-12,4.75,AM.concrete,ow);                          // mur entre el soterrani i la rampa
+  WB(xr,B.x1,y,y+H+0.2,-22,-12,AM.concrete,ow);
+  WB(B.x0,B.x1,y,y+H+0.2,B.z0-0.25,B.z0,AM.concrete,ow);                   // fons
   // sostre sota el jardí (en planta aïllada no es mostra)
   // trasters de la part davantera i vestíbul d'independència
-  WB(B.x0,-2.2,y,y+H,-2.2,-2,AM.wall,ow); WB(2.2,7.75,y,y+H,-2.2,-2,AM.wall,ow);
+  WB(B.x0,-2.2,y,y+H,-2.2,-2,AM.wall,ow); WB(2.2,xi,y,y+H,-2.2,-2,AM.wall,ow);
   WB(-2.2,-2,y,y+H,-2.2,4.75,AM.wall,ow); WB(2,2.2,y,y+H,-2.2,4.75,AM.wall,ow);
   wallOps(WB,'x',-2,2,-2.12,-1.98,y,y+H,[[-1.25,-0.25,0,2.1,'door']],AM.wall,ow);
   archDoor('sot:vest','porta del vestíbul d\'independència (resistent al foc)',-1.25,y,-2.05,V(1,0,0),1.0,2.1,V(0,0,1),AM.doorM,o);
-  for(const x of [-5.1,5.1]) WB(x-0.05,x+0.05,y,y+H,-2,4.75,AM.wall,ow);   // separació de trasters
-  for(const [x0,x1] of [[-8,-5.1],[-5.1,-2.2],[2.2,5.1],[5.1,7.75]]) aBoxB(x0+0.4,x0+1.3,y,y+2.1,-2.25,-2.15,AM.doorM,ow);
-  // places: 4+4 al passadís central i 8 al fons
+  for(const x of [-8.3,-5.2,5.2,8.3]) WB(x-0.05,x+0.05,y,y+H,-2,4.75,AM.wall,ow);   // separació de trasters
+  for(const [x0,x1] of [[B.x0,-8.3],[-8.3,-5.2],[-5.2,-2.2],[2.2,5.2],[5.2,8.3],[8.3,xi]]) aBoxB(x0+0.4,x0+1.3,y,y+2.1,-2.25,-2.15,AM.doorM,ow);
+  // places: 4+4 als costats i 10 al fons
   const L=(x0,x1,z0,z1)=>aBoxB(x0,x1,y,y+0.012,z0,z1,AM.line,ow);
   const P=[];
-  for(const [x0,x1] of [[B.x0,-2.75],[2.75,7.75]]) for(let i=0;i<4;i++){ const z0=-12+i*2.5; P.push({x0,x1,z0,z1:z0+2.5,ax:'x'}); }
-  for(let i=0;i<8;i++){ const x0=-8+i*2.5; P.push({x0,x1:x0+2.5,z0:-22,z1:-17,ax:'z'}); }
+  for(const [x0,x1] of [[B.x0,-6.25],[6.25,xi]]) for(let i=0;i<4;i++){ const z0=-12+i*2.5; P.push({x0,x1,z0,z1:z0+2.5,ax:'x'}); }
+  for(let i=0;i<10;i++){ const x0=B.x0+0.6+i*2.5; P.push({x0,x1:x0+2.5,z0:-22,z1:-17,ax:'z'}); }
   P.forEach((p,i)=>{
     if(p.ax==='x'){ L(p.x0,p.x1,p.z0-0.05,p.z0+0.05); L(p.x0,p.x1,p.z1-0.05,p.z1+0.05); }
     else { L(p.x0-0.05,p.x0+0.05,p.z0,p.z1); L(p.x1-0.05,p.x1+0.05,p.z0,p.z1); }
@@ -3084,54 +3100,60 @@ function buildBasement(){
     textPlane([String(i+1)],0.7,0.7,c.clone().add(off),V(0,1,0),{bg:'#9EA2A6',fg:'#FFFFFF',px:128,flags:{floor:f}});
   });
   // cotxes d'exemple
-  carModel(-5.3,y,-10.75,'-x','a4',AM.car1,ow); carModel(5.25,y,-5.75,'+x','corolla',AM.car2,ow); carModel(0.75,y,-19.6,'-z','tesla',AM.car3,ow);
-  carModel(5.75,y,-19.6,'-z','rav4',AM.car4,ow); carModel(-5.3,y,-3.25,'-x','corolla',AM.car3,ow);
+  carModel(-8.8,y,-10.75,'-x','a4',AM.car1,ow); carModel(8.75,y,-5.75,'+x','corolla',AM.car2,ow); carModel(0.35,y,-19.6,'-z','tesla',AM.car3,ow);
+  carModel(5.35,y,-19.6,'-z','rav4',AM.car4,ow); carModel(-8.8,y,-3.25,'-x','corolla',AM.car3,ow);
   // pilars
-  for(const [x,z] of [[-2.95,-12],[2.95,-12],[-2.95,-7],[2.95,-7],[2,-17],[-3,-17],[7,-17]]) aBoxB(x-0.2,x+0.2,y,y+H,z-0.2,z+0.2,AM.concrete,ow);
+  for(const [x,z] of [[-5.95,-12],[5.95,-12],[-5.95,-7],[5.95,-7],[-5.9,-16.8],[-0.9,-16.8],[4.1,-16.8],[9.1,-16.8]]) aBoxB(x-0.2,x+0.2,y,y+H,z-0.2,z+0.2,AM.concrete,ow);
   // fletxes i rètols
   textPlane(['Escala i ascensor','→ vestíbul d\'independència'],1.6,0.45,V(0.0,y+2.45,-2.2),V(0,0,-1),{bg:'#1F6E43',fg:'#FFFFFF',flags:{floor:f}});
-  textPlane(['SORTIDA DE VEHICLES','rampa ↑'],1.8,0.45,V(10.2,y+2.55,-12.05),V(0,0,-1),{bg:'#2C2C2B',fg:'#FFFFFF',flags:{floor:f}});
+  textPlane(['SORTIDA DE VEHICLES','rampa ↑'],1.8,0.45,V((B.ramp.x0+xr)/2,y+2.55,-12.05),V(0,0,-1),{bg:'#2C2C2B',fg:'#FFFFFF',flags:{floor:f}});
   // rampa d'accés (a cel obert entre la vorera i el soterrani)
   const R=B.ramp, len=R.z1-R.z0, ang=Math.atan2(3,len);
   { const g=new THREE.BoxGeometry(R.x1-R.x0, 0.25, Math.hypot(len,3)); g.rotateX(-ang); g.translate((R.x0+R.x1)/2,-1.5-0.125/Math.cos(ang),(R.z0+R.z1)/2);
     surfaceUV(g); const m=new THREE.Mesh(g,AM.concrete); addArch(m,{floor:f, ramp:true}); }
   for(let i=0;i<12;i++){ const z=R.z1-0.6-i*1.4; const yy=-3*(R.z1-z)/len; aBoxB(R.x0+0.3,R.x1-0.3,yy-0.01,yy+0.02,z-0.06,z+0.06,AM.lineY,ow); }
-  WB(8,8.3,-3,0.1,R.z0,R.z1,AM.concrete,ow); WB(12.1,12.4,-3,0.1,R.z0,R.z1,AM.concrete,ow);
-  for(const x of [8.15,12.25]){ WB(x-0.03,x+0.03,0.9,0.95,R.z0,R.z1,AM.rail,{floor:f}); for(let z=R.z0;z<=R.z1;z+=1.5) WB(x-0.02,x+0.02,0.1,0.92,z-0.02,z+0.02,AM.rail,{floor:f}); }
+  WB(xb,xb+0.3,-3,0.1,R.z0,R.z1,AM.concrete,ow); WB(xr,B.x1,-3,0.1,R.z0,R.z1,AM.concrete,ow);
+  for(const x of [xb+0.15,xr+0.15]){ WB(x-0.03,x+0.03,0.9,0.95,R.z0,R.z1,AM.rail,{floor:f}); for(let z=R.z0;z<=R.z1;z+=1.5) WB(x-0.02,x+0.02,0.1,0.92,z-0.02,z+0.02,AM.rail,{floor:f}); }
   // porta del garatge (oberta, enrotllada a dalt) i llinda
-  WB(8.3,12.1,y+2.35,0.1,-12.15,-11.95,AM.concrete,ow); WB(8.3,12.1,y+2.15,y+2.35,-12.1,-11.98,AM.doorM,ow);
+  WB(R.x0,R.x1,y+2.35,0.1,-12.15,-11.95,AM.concrete,ow); WB(R.x0,R.x1,y+2.15,y+2.35,-12.1,-11.98,AM.doorM,ow);
 }
 
 /* ---------- PLANTA BAIXA ---------- */
+/* locals: rectangle interior [x0, x1, z0, z1], aparador i porta a la façana (x), color del tendal i rètol. A l'esquerra, forn de pa i
+   informàtica; a la dreta, el local que ha tocat (CONF.local); a la part de darrere, oficines amb entrada pel passadís */
+const SHOPZ=-6.05, SHOPX=-6.8, LOCS=[
+  {k:'forn', name:'Forn de pa', sign:['FORN DE PA','pa de massa mare · brioixeria'], col:0xB9672F, bg:'#8A4B22', r:[-11.25,SHOPX-0.07,SHOPZ+0.07,4.75], win:[-10.9,-8.5], door:-8.25},
+  {k:'informatica', name:'Informàtica', sign:['BIT A BIT','informàtica · reparacions'], col:0x2A6FB0, bg:'#1F3A5F', r:[SHOPX+0.07,-2.2,SHOPZ+0.07,4.75], win:[-6.4,-4.0], door:-3.75},
+  {k:CONF.local, name:LOCALS3[CONF.local], r:[5.8,11.25,-2.4,4.75], win:[7.6,10.9], door:6.3,
+    ...{farmacia:{sign:['FARMÀCIA','servei de barri'], col:0x2F8A5B, bg:'#1F6E43'}, perruqueria:{sign:['PERRUQUERIA','talls i color'], col:0x7A4A8C, bg:'#4E2C5E'}, queviures:{sign:['QUEVIURES','fruita · verdura'], col:0x2F8A5B, bg:'#2F8A5B'}}[CONF.local]}];
 function buildGroundFloor(){
-  const f=0, y=0, H=BLD.H, o={floor:0};
+  const f=0, y=0, H=BLD.H, o={floor:0}, xl=BLD.x0+0.25, xr=BLD.x1-0.25;
   slabHoles(BLD.x0,BLD.x1,BLD.z0,BLD.z1,y-0.2,y,[[BLD.stair.x0,BLD.stair.x1,BLD.stair.z0,BLD.stair.z1],[BLD.lift.x0,BLD.lift.x1,BLD.lift.z0,BLD.lift.z1]],AM.slab,{floor:0,slab:true});
   aBoxB(-2,5.6,y,y+0.01,-2.4,BLD.stair.z0,AM.lobby,o); aBoxB(2,5.6,y,y+0.01,BLD.stair.z0,4.75,AM.lobby,o);   // paviment del vestíbul
-  aBoxB(-7.75,-2.2,y,y+0.01,-14.75,4.75,AM.shopFloor,o);                                                 // paviment de la botiga
   const F={floor:0, facade:true, fside:'front'}, Fb={floor:0, facade:true, fside:'back'}, Fs={floor:0, facade:true, fside:'side'};
-  // façana principal: aparador i porta de la botiga, finestra de l'escala, porta del vestíbul i finestra del local de serveis
-  wallOps(WB,'x',BLD.x0,BLD.x1,4.75,5,y,y+H,[[-7.4,-3.75,0.45,2.45],[-3.55,-2.6,0,2.4,'door'],[-1.6,-0.4,1.0,2.3],[2.7,4.1,0,2.4,'door'],[6.2,7.3,1.2,2.2]],AM.plinth,F,F);
-  aBoxB(-7.6,-2.4,2.42,2.56,5.0,6.1,AM.awning,F);                        // tendal
-  textPlane(['BOTIGA','queviures · fruita'],3.2,0.42,V(-5.0,2.68,5.035),V(0,0,1),{bg:'#2F8A5B',fg:'#FFFFFF',flags:F});
-  textPlane(['Núm. 12'],0.5,0.22,V(4.45,2.55,5.03),V(0,0,1),{bg:'#1F3A5F',fg:'#FFFFFF',px:256,flags:F});
-  archDoor('pb:botiga','porta de la botiga',-3.55,y,4.87,V(1,0,0),0.95,2.4,V(0,0,-1),null,o,{glass:true});
+  // façana principal: aparador i porta de cada local, finestra de l'escala i porta del vestíbul
+  wallOps(WB,'x',BLD.x0,BLD.x1,4.75,5,y,y+H,[...LOCS.flatMap(l=>[[...l.win,0.45,2.45],[l.door,l.door+0.95,0,2.4,'door']]),[-1.6,-0.4,1.0,2.3],[2.7,4.1,0,2.4,'door']],AM.plinth,F,F);
+  for(const l of LOCS){ const [x0,x1,z0,z1]=l.r, a=Math.min(l.win[0],l.door)-0.15, b=Math.max(l.win[1],l.door+0.95)+0.15, aw=AM['aw_'+l.k]=archPlain(l.col,{roughness:0.8}); AM.list.push(aw);
+    aBoxB(x0,x1,y,y+0.01,z0,z1,AM.shopFloor,o); aBoxB(a,b,2.42,2.50,5.0,5.85,aw,F); aBoxB(a,b,2.28,2.44,5.82,5.86,aw,F);   // paviment i tendal amb volant
+    textPlane(l.sign,2.4,0.28,V((a+b)/2,2.65,5.035),V(0,0,1),{bg:l.bg,fg:'#FFFFFF',flags:F});
+    archDoor('pb:'+l.k,`porta del local (${l.name.toLowerCase()})`,l.door,y,4.87,V(1,0,0),0.95,2.4,V(0,0,-1),null,o,{glass:true});
+    SHOPS[l.k](l.r,o); }
+  textPlane(['Núm. 12'],0.7,0.22,V(4.70,2.55,5.03),V(0,0,1),{bg:'#1F3A5F',fg:'#FFFFFF',px:256,flags:F});
   archDoor('pb:vest_a','porta d\'entrada (fulla esquerra)',2.7,y,4.87,V(1,0,0),0.7,2.4,V(0,0,-1),null,o,{glass:true});
   archDoor('pb:vest_b','porta d\'entrada (fulla dreta)',4.1,y,4.87,V(-1,0,0),0.7,2.4,V(0,0,-1),null,o,{glass:true});
   // façana posterior i laterals
-  wallOps(WB,'x',BLD.x0,BLD.x1,BLD.z0,BLD.z0+0.25,y,y+H,[[-7.0,-4.0,1.0,2.3],[-1.45,-0.55,0,2.1,'door'],[4.0,6.5,1.2,2.2]],AM.facade,Fb,Fb);
+  wallOps(WB,'x',BLD.x0,BLD.x1,BLD.z0,BLD.z0+0.25,y,y+H,[[-10.6,-7.6,1.0,2.3],[-6.2,-3.2,1.0,2.3],[-1.45,-0.55,0,2.1,'door'],[5.0,8.0,1.2,2.2]],AM.facade,Fb,Fb);
   archDoor('pb:pati','porta posterior (pati)',-1.45,y,BLD.z0+0.12,V(1,0,0),0.9,2.1,V(0,0,1),AM.doorM,o);
-  wallOps(WB,'z',BLD.z0+0.25,4.75,BLD.x0,BLD.x0+0.25,y,y+H,[[-11,-8,1.0,2.3],[-3,0,1.0,2.3]],AM.facade,Fs,Fs);
-  wallOps(WB,'z',BLD.z0+0.25,4.75,BLD.x1-0.25,BLD.x1,y,y+H,[[-10,-7.5,1.2,2.2],[-4,-1.5,1.2,2.2]],AM.facade,Fs,Fs);
-  // botiga: paret mitgera amb el nucli
-  WB(-2.2,-2,y,y+H,BLD.z0+0.25,4.75,AM.wall,o);
-  for(const z of [-13.5,-10.5,-7.5,-4.5]) { aBoxB(-7.7,-7.3,y,y+2.0,z-1.2,z+1.2,AM.shelf,o); for(const yy of [0.5,1.0,1.5]) aBoxB(-7.7,-7.25,y+yy,y+yy+0.05,z-1.2,z+1.2,AM.furn,o); }
-  for(const x of [-6.2,-4.6]) { aBoxB(x-0.4,x+0.4,y,y+1.45,-12,-5,AM.shelf,o); aBoxB(x-0.42,x+0.42,y+0.7,y+0.75,-12,-5,AM.furn,o); }
-  aBoxB(-4.2,-2.6,y,y+1.0,1.6,2.3,AM.furn,o); aBoxB(-4.2,-2.6,y+1.0,y+1.05,1.55,2.35,AM.furn2,o);   // taulell
-  for(const [x,z] of [[-6.6,3.6],[-5.6,3.6]]) aBoxB(x-0.35,x+0.35,y,y+0.75,z-0.3,z+0.3,AM.furn3,o); // caixes de fruita
-  // vestíbul: paret amb el local de serveis, bústies i banc
-  wallOps(WB,'z',-2.4,4.75,5.6,5.8,y,y+H,[[0.0,0.9,0,2.1,'door']],AM.wall,o);
-  archDoor('pb:serveis','porta del local de serveis',5.7,y,0.0,V(0,0,1),0.9,2.1,V(1,0,0),AM.doorM,o);
-  WB(3.4,5.8,y,y+H,-2.6,-2.4,AM.wall,o);
+  wallOps(WB,'z',BLD.z0+0.25,4.75,BLD.x0,xl,y,y+H,[[-13.6,-11.0,1.0,2.3],[-10.0,-7.4,1.0,2.3],[-4.6,-3.4,1.6,2.3]],AM.facade,Fs,Fs);
+  wallOps(WB,'z',BLD.z0+0.25,4.75,xr,BLD.x1,y,y+H,[[-10,-7.5,1.2,2.2]],AM.facade,Fs,Fs);
+  // parets dels locals: nucli, separació entre locals i oficines
+  wallOps(WB,'z',BLD.z0+0.25,4.75,-2.2,-2,y,y+H,[[-8.6,-7.7,0,2.1,'door']],AM.wall,o);
+  WB(SHOPX-0.07,SHOPX+0.07,y,y+H,SHOPZ+0.07,4.75,AM.wall,o); WB(xl,-2.2,y,y+H,SHOPZ-0.07,SHOPZ+0.07,AM.wall,o);
+  aBoxB(xl,-2.2,y,y+0.01,BLD.z0+0.25,SHOPZ-0.07,AM.shopFloor,o); buildOffice([xl,-2.2,BLD.z0+0.25,SHOPZ-0.07],o);
+  archDoor('pb:oficina','porta de les oficines',-2.1,y,-8.6,V(0,0,1),0.9,2.1,V(-1,0,0),AM.door,o);
+  textPlane(['OFICINES','gestoria · enginyeria'],0.9,0.27,V(-1.985,y+2.32,-8.15),V(1,0,0),{bg:'#1F3A5F',fg:'#FFFFFF',flags:o,px:384});
+  // vestíbul: paret amb el tercer local, bústies i banc
+  WB(5.6,5.8,y,y+H,-2.4,4.75,AM.wall,o); WB(3.4,xr,y,y+H,-2.6,-2.4,AM.wall,o);
   aBoxB(5.4,5.6,y+0.9,y+1.9,1.2,3.6,AM.frame,o); for(let i=0;i<4;i++) for(let j=0;j<5;j++) aBoxB(5.37,5.4,y+0.95+i*0.24,y+1.15+i*0.24,1.25+j*0.47,1.65+j*0.47,AM.doorM,o);
   textPlane(['Bústies'],0.6,0.18,V(5.36,y+2.05,2.4),V(-1,0,0),{flags:o,px:256});
   aBoxB(5.17,5.57,y,y+0.45,-2.0,-0.7,AM.furn,o);                             // banc, a la paret lateral: davant del RITI no hi ha res que destorbi les portes
@@ -3139,9 +3161,10 @@ function buildGroundFloor(){
   WB(-0.4,3.4,y,y+H,-5,-4.75,AM.wall,o);                                     // paret del fons del RITI
   wallOps(WB,'z',BLD.z0+0.25,-5,2,2.2,y,y+H,[[-6.6,-5.7,0,2.1,'door']],AM.wall,o); WB(3.4,3.6,y,y+H,-5,-2.6,AM.wall,o);
   archDoor('pb:local2','porta del local de serveis (passadís)',2.1,y,-6.6,V(0,0,1),0.9,2.1,V(1,0,0),AM.doorM,o);
-  textPlane(['Local de serveis','comptadors · bicicletes'],1.2,0.36,V(5.82,y+2.3,0.45),V(1,0,0),{flags:o,px:384});
+  textPlane(['Local de serveis','comptadors · bicicletes'],1.2,0.36,V(1.985,y+2.34,-6.15),V(-1,0,0),{flags:o,px:384});
   textPlane(['RITI'],0.5,0.2,V(1.5,y+2.62,-2.29),V(0,0,1),{bg:'#2F6FDE',fg:'#FFFFFF',flags:o,px:256});
-  for(const [x,z] of [[6.5,-10],[6.5,-12]]) aBoxB(x-0.3,x+0.3,y,y+1.0,z-0.9,z+0.9,AM.rail,o);   // bicicletes (esquemàtic)
+  for(const x of [6.4,7.6,8.8]) aBoxB(x-0.3,x+0.3,y,y+1.0,-12.9,-11.1,AM.rail,o);                // bicicletes (esquemàtic)
+  for(let i=0;i<4;i++) aBoxB(xr-0.28,xr-0.01,y+0.5,y+1.9,-6.9+i*0.95,-6.05+i*0.95,AM.doorM,o);     // armaris de comptadors
 }
 
 /* ---------- PLANTES D'HABITATGES (parts comunes) ---------- */
@@ -3177,22 +3200,22 @@ function buildResidentialFloor(f){
    porta des del distribuïdor. Coordenades de l'habitatge A, reflectides com les dels altres. */
 function buildTerrace(f, s){
   const u={f,s}, y=yb(f), H=BLD.H, o={floor:f}, on=Object.assign({noColl:true},o), B=UWB(u), X=x=>mx(u,x), Z=z=>mz(u,z), xs=XS(u), sz=SZ(u);
-  const next={A:'D',D:'A',B:'C',C:'B'}[s], home=SIDES.includes(next), z0=home?-4.97:-5, F={floor:f, facade:true, fside:ZM(u)?'back':'front'};
-  B(-7.98,-2.23,y,y+0.012,z0,4.98,AM.side,o);                                                // paviment
+  const next={A:'D',D:'A',B:'C',C:'B'}[s], xe=-BLD.x1, home=SIDES.includes(next), z0=home?-4.97:-5, F={floor:f, facade:true, fside:ZM(u)?'back':'front'};
+  B(xe+0.02,-2.23,y,y+0.012,z0,4.98,AM.side,o);                                                // paviment
   const door=[[-3.4,-2.5,0,2.1,'door']];
   wallOps(B,'z',-5,5,-2.2,-2,y,y+H,door,AM.wall,o); wallOps(B,'z',-5,5,-2.23,-2.2,y,y+H,door,AM.facade,o);   // paret del distribuïdor i de l'escala
-  if(home) B(-8,-2.23,y,y+H,-5,-4.97,AM.facade,o);                                           // acabat exterior de la mitgera
-  B(-8,-2.2,y+H-0.02,y+H+0.2,4.98,5.06,AM.facade2,F);                                        // cornisa de forjat, com la dels habitatges
-  for(const [x,z] of [[-7.95,4.65],[-4.95,4.65],[-7.95,-0.15],...(home?[]:[[-7.95,-5]])]) B(x,x+0.3,y,y+H,z,z+0.3,AM.facade,o);   // pilars
+  if(home) B(xe,-2.23,y,y+H,-5,-4.97,AM.facade,o);                                           // acabat exterior de la mitgera
+  B(xe,-2.2,y+H-0.02,y+H+0.2,4.98,5.06,AM.facade2,F);                                        // cornisa de forjat, com la dels habitatges
+  for(const [x,z] of [[xe+0.05,4.65],[-7.95,4.65],[-4.95,4.65],[xe+0.05,-0.15],...(home?[]:[[xe+0.05,-5]])]) B(x,x+0.3,y,y+H,z,z+0.3,AM.facade,o);   // pilars
   const rail=(x0,x1,za,zb)=>{ B(x0,x1,y+0.06,y+1.0,za,zb,AM.glassRail,o); B(x0-0.01,x1+0.01,y+1.0,y+1.05,za-0.01,zb+0.01,AM.rail,o); };
-  rail(-7.65,-4.95,4.86,4.90); rail(-4.65,-2.23,4.86,4.90); rail(-7.90,-7.86,0.15,4.65); rail(-7.90,-7.86,home?z0:-4.7,-0.15);
+  rail(xe+0.35,-7.95,4.86,4.90); rail(-7.65,-4.95,4.86,4.90); rail(-4.65,-2.23,4.86,4.90); rail(xe+0.10,xe+0.14,0.15,4.65); rail(xe+0.10,xe+0.14,home?z0:-4.7,-0.15);
   archDoor(`ter:${f}${s}`,`porta de la terrassa comunitària (${FLOORNAME(f).toLowerCase()})`,X(-2.1),y,Z(-3.4),V(0,0,sz),0.9,2.1,V(-xs,0,0),null,o,{glass:true});
   textPlane(['Terrassa','comunitària'],0.42,0.2,V(X(-1.985),y+1.65,Z(-2.2)),V(xs,0,0),{bg:'#2F8A5B',fg:'#FFFFFF',px:256,flags:o});
   /* jardineres, bancs i taula */
   const pot=(x0,x1,za,zb,h)=>{ B(x0,x1,y,y+0.42,za,zb,AM.furn,o); B(x0+0.04,x1-0.04,y+0.42,y+h,za+0.04,zb-0.04,AM.hedge,on); };
-  pot(-7.3,-5.2,4.15,4.60,0.92); pot(-4.4,-2.6,4.15,4.60,0.80); pot(-7.6,-7.15,0.6,2.9,1.0); pot(-7.6,-7.15,-3.9,-1.0,0.85);
+  pot(-7.3,-5.2,4.15,4.60,0.92); pot(-4.4,-2.6,4.15,4.60,0.80); pot(xe+0.4,xe+0.85,0.6,2.9,1.0); pot(xe+0.4,xe+0.85,-3.9,-1.0,0.85); pot(-10.6,-8.4,4.15,4.60,0.85); pot(-9.0,-7.0,-2.6,-1.6,0.95);
   const bench=(x0,x1,za,zb)=>{ B(x0,x1,y+0.40,y+0.46,za,zb,AM.furn,o); const lx=x1-x0>zb-za; for(const k of [0.12,0.88]) lx ? B(x0+(x1-x0)*k-0.03,x0+(x1-x0)*k+0.03,y,y+0.40,za+0.04,zb-0.04,AM.frame,o) : B(x0+0.04,x1-0.04,y,y+0.40,za+(zb-za)*k-0.03,za+(zb-za)*k+0.03,AM.frame,o); };
-  bench(-2.75,-2.30,-0.6,1.4); bench(-5.9,-4.1,2.35,2.75); bench(-5.9,-4.1,0.55,0.95);
+  bench(-2.75,-2.30,-0.6,1.4); bench(-9.0,-7.0,-1.35,-0.95); bench(-9.6,-7.8,2.35,2.75); bench(-5.9,-4.1,2.35,2.75); bench(-5.9,-4.1,0.55,0.95);
   B(-5.9,-4.1,y+0.71,y+0.75,1.25,2.05,AM.furn,o); for(const x of [-5.6,-4.4]) B(x-0.04,x+0.04,y,y+0.71,1.4,1.9,AM.frame,o);
 }
 
@@ -3271,9 +3294,9 @@ function buildUnitShell(u){
   wallOps(B,'z',-5,5,-2.2,-2,y,y+H,[[-3.4,-2.5,0,2.1,'door']],AM.wall,o);
   partyWall(u,y,o);
   // façanes: principal (o posterior per a C i D) i lateral
-  wallOps(B,'x',-8,-2.2,4.75,5,y,y+H,[[-7.35,-6.65,1.5,2.15],[-5.75,-4.65,0,2.15,'door'],[-3.9,-2.7,0.9,2.15]],AM.facade,F,F);
-  B(-8,-2.2,y+H-0.02,y+H+0.2,4.98,5.06,AM.facade2,F);       // cornisa de forjat
-  wallOps(B,'z',-5,5,-8,-7.75,y,y+H,[[-3.7,-2.7,1.0,2.15],[-0.5,0.9,0.6,2.15]],AM.facade,Fs,Fs);
+  const L=distOf(u), xe=-BLD.x1; wallOps(B,'x',xe,-2.2,4.75,5,y,y+H,L.front,AM.facade,F,F);
+  B(xe,-2.2,y+H-0.02,y+H+0.2,4.98,5.06,AM.facade2,F);       // cornisa de forjat
+  wallOps(B,'z',-5,5,xe,xe+0.25,y,y+H,L.side,AM.facade,Fs,Fs);
   // balcó o terrassa de l'habitatge, amb accés des de la sala d'estar
   B(-7.8,-2.4,y-0.2,y,5,6.3,AM.slab,o); B(-7.8,-2.4,y-0.22,y-0.18,6.26,6.34,AM.edge,o);
   B(-7.8,-2.4,y,y+1.0,6.24,6.28,AM.glassRail,o); B(-7.8,-2.4,y+1.0,y+1.05,6.22,6.3,AM.rail,o);
@@ -3281,7 +3304,7 @@ function buildUnitShell(u){
   // portes (fulles practicables)
   const X=x=>mx(u,x), Z=z=>mz(u,z), xs=XS(u), sz=SZ(u);
   archDoor(`ent:${u.id}`,`porta d'entrada del ${u.name}`,X(-2.1),y,Z(-3.4),V(0,0,sz),0.9,2.1,V(-xs,0,0),AM.door,o);
-  archDoor(`bal:${u.id}`,`porta del balcó del ${u.name}`,X(-5.75),y,Z(4.87),V(xs,0,0),1.1,2.15,V(0,0,-sz),null,o,{glass:true});
+  archDoor(`bal:${u.id}`,`porta del balcó del ${u.name}`,X(-4.4),y,Z(4.87),V(xs,0,0),1.1,2.15,V(0,0,-sz),null,o,{glass:true});
   // rètol de la porta al distribuïdor
   textPlane([u.name],0.36,0.16,V(X(-1.985),y+1.65,Z(-2.25)),V(xs,0,0),{bg:'#FFFFFF',fg:'#1F3A5F',border:'#1F3A5F',px:256,flags:o});
 }
@@ -3303,7 +3326,7 @@ function monkiCanGeo(){
   return MONKI_CAN_GEO;
 }
 function buildFridgeCansAndDoor(u, y2, o){
-  const UXZ_=(u,x,z)=>UXZ(u,x-HAB.db,z);
+  const UXZ_=(u,x,z)=>UXZ(u,x-HAB.db+HAB.kx,z);
   const canBase=monkiCanGeo();
   const pH=UXZ_(u,-5.20,-4.125), pE=UXZ_(u,-4.55,-4.125), pOut=UXZ_(u,-5.20,-4.00);
   const along=pE.clone().sub(pH).normalize(), swing=pOut.clone().sub(pH).normalize();
@@ -3358,9 +3381,9 @@ function partyWall(u, y, o){ UB(u,ENVANS.xr,-2.2,y,y+ENVANS.H,-5,-4.75,AM.wall,O
    portes; a la part alta es veu la franja de tubs que hi van encastats — disposició A */
 function buildPartitions(u){
   const y=yb(u.f), o={floor:u.f,unit:u.id}, B=UWB(u), e=Object.assign({exact:true},o), eg=Object.assign({noColl:true},e), t=ENVANS.t, c=ENVANS.cut;
-  for(const [ax,a0,a1,m,ds] of ENVANS.W){
+  for(const [ax,a0,a1,m,ds] of distOf(u).W){
     wallOps(B,ax,a0,a1,m-t,m+t,y,y+c,ds.map(d=>[...d,0,c]),AM.wallIn,e);
-    const ops=ds.map(d=>[...d,0,ENVANS.door-c]); if(m===ENVANS.xm) ops.push([CXG.a0,CXG.a1,CXP[0].y0-c,CXP[2].y1-c]);
+    const ops=ds.map(d=>[...d,0,ENVANS.door-c]); if(ax==='z'&&m===ENVANS.xm) ops.push([CXG.a0,CXG.a1,CXP[0].y0-c,CXP[2].y1-c]);
     wallOps(B,ax,a0,a1,m-t,m+t,y+c,y+ENVANS.H,ops,AM.ghost,eg);
   }
   /* extradossat del rebedor (XTR): la cara queda arran del RTR i del registre configurable; a dins hi van els tubs */
@@ -3373,14 +3396,14 @@ function buildPartitions(u){
    El 2n A en té més (menjador, armaris, planta, balcó). */
 function buildFurniture(u){
   const y2=yb(u.f), o={floor:u.f,unit:u.id};
-  const cases=MODEL==='cases'; let q=-HAB.db;                                              // q: desplaçament en x de l'estància que es mobla
-  const F=(x0,x1,y0,y1,z0,z1,m)=>UB(u,x0+q,x1+q,y2+y0,y2+y1,z0,z1,m,o);                                       // caixa
-  const D=(x0,x1,y0,y1,z0,z1,m)=>UG(u,new THREE.BoxGeometry(1,1,1),x0+q,x1+q,y2+y0,y2+y1,z0,z1,m,o);           // caixa sense inflar
-  const C=(x0,x1,y0,y1,z0,z1,m,rt=1,seg=18)=>UG(u,new THREE.CylinderGeometry(0.5*rt,0.5,1,seg),x0+q,x1+q,y2+y0,y2+y1,z0,z1,m,o);   // cilindre el·líptic; rt: radi de dalt relatiu
-  const E=(x0,x1,y0,y1,z0,z1,m)=>UG(u,new THREE.SphereGeometry(0.5,16,10),x0+q,x1+q,y2+y0,y2+y1,z0,z1,m,o);    // el·lipsoide
+  const cases=MODEL==='cases'; let q=HAB.sx-HAB.db, qz=HAB.sz;                                              // q, qz: desplaçament de l'estància que es mobla
+  const F=(x0,x1,y0,y1,z0,z1,m)=>UB(u,x0+q,x1+q,y2+y0,y2+y1,z0+qz,z1+qz,m,o);                                       // caixa
+  const D=(x0,x1,y0,y1,z0,z1,m)=>UG(u,new THREE.BoxGeometry(1,1,1),x0+q,x1+q,y2+y0,y2+y1,z0+qz,z1+qz,m,o);           // caixa sense inflar
+  const C=(x0,x1,y0,y1,z0,z1,m,rt=1,seg=18)=>UG(u,new THREE.CylinderGeometry(0.5*rt,0.5,1,seg),x0+q,x1+q,y2+y0,y2+y1,z0+qz,z1+qz,m,o);   // cilindre el·líptic; rt: radi de dalt relatiu
+  const E=(x0,x1,y0,y1,z0,z1,m)=>UG(u,new THREE.SphereGeometry(0.5,16,10),x0+q,x1+q,y2+y0,y2+y1,z0+qz,z1+qz,m,o);    // el·lipsoide
   /* caixa bisellada/arrodonida en coordenades reals (funciona igual en habitatges reflectits i cases girades) */
   const RB=(x0,x1,y0,y1,z0,z1,m,r=0.02,bev=r*0.55)=>{
-    const a=UXZ(u,x0+q,z0), b=UXZ(u,x1+q,z1), sx=Math.abs(b.x-a.x), sy=y1-y0, sz=Math.abs(b.z-a.z);
+    const a=UXZ(u,x0+q,z0+qz), b=UXZ(u,x1+q,z1+qz), sx=Math.abs(b.x-a.x), sy=y1-y0, sz=Math.abs(b.z-a.z);
     if(sx<1e-3||sy<1e-3||sz<1e-3) return;
     const bv=Math.min(bev,sx*0.24,sy*0.24,sz*0.24), rr=Math.min(Math.max(r,bv+0.001),sx*0.45,sy*0.45);
     const g=rrectGeo(sx,sy,sz,rr,bv,null,[2,4]); g.translate((a.x+b.x)/2,y2+(y0+y1)/2,(a.z+b.z)/2); aGeo(g,m,o);
@@ -3452,10 +3475,11 @@ function buildFurniture(u){
     for(const x of [-7.76,-7.26]) D(x,x+0.02,0.70,1.65,3.01,3.055,AM.liftDoor);
     RB(-7.4,-6.5,0,0.015,3.45,4.0,AM.furn3,0.02,0.005);                                                          // catifa
   };
-  /* armari de dues portes: front a z1 (face 'z', al llarg de x) o a x1 (face 'x', al llarg de z); s: sentit del front en z */
+  /* armari de dues portes: front a z1 (face 'z', al llarg de x), a x1 (face 'x', al llarg de z) o a x0 (face '-x'); s: sentit del front en z */
   const wardrobe=(x0,x1,z0,z1,face,s=1)=>{
     RB(x0,x1,0,2.1,z0,z1,AM.shelf,0.01,0.005);
-    if(face==='z'){ const f=s>0?z1:z0, m=(x0+x1)/2; D(m-0.004,m+0.004,0.04,2.06,f-0.004,f+0.004,AM.frame); for(const d of [-0.06,0.06]) D(m+d-0.008,m+d+0.008,0.9,1.2,Math.min(f,f+s*0.022),Math.max(f,f+s*0.022),AM.liftDoor); }
+    if(face==='-x'){ const m=(z0+z1)/2; D(x0-0.004,x0+0.004,0.04,2.06,m-0.004,m+0.004,AM.frame); for(const d of [-0.06,0.06]) D(x0-0.022,x0,0.9,1.2,m+d-0.008,m+d+0.008,AM.liftDoor); }
+    else if(face==='z'){ const f=s>0?z1:z0, m=(x0+x1)/2; D(m-0.004,m+0.004,0.04,2.06,f-0.004,f+0.004,AM.frame); for(const d of [-0.06,0.06]) D(m+d-0.008,m+d+0.008,0.9,1.2,Math.min(f,f+s*0.022),Math.max(f,f+s*0.022),AM.liftDoor); }
     else { const m=(z0+z1)/2; D(x1-0.004,x1+0.004,0.04,2.06,m-0.004,m+0.004,AM.frame); for(const d of [-0.06,0.06]) D(x1,x1+0.022,0.9,1.2,m+d-0.008,m+d+0.008,AM.liftDoor); }
   };
   // SALA: sofà de tres places (respatller cap a +z) davant de la TV, amb coixins arrodonits i potes còniques
@@ -3476,7 +3500,7 @@ function buildFurniture(u){
         AM.coixiGos=new THREE.MeshStandardMaterial({color:0xffffff, map:src.material.map||null, roughness:0.9, metalness:0});
         AM.list.push(AM.coixiGos);
       }
-      const p0=UXZ(u,-6.56+q,1.38), pF=UXZ(u,-6.56+q,1.28), pC=UXZ(u,-6.80+q,1.38);
+      const p0=UXZ(u,-6.56+q,1.38+qz), pF=UXZ(u,-6.56+q,1.28+qz), pC=UXZ(u,-6.80+q,1.38+qz);
       const fwd=pF.clone().sub(p0).normalize(), right=new THREE.Vector3().crossVectors(UP,fwd).normalize();
       const flip=right.dot(pC.clone().sub(p0))<0 ? Math.PI : 0;
       const M=new THREE.Matrix4().makeBasis(right,UP,fwd).setPosition(p0.x,y2+0.48,p0.z);
@@ -3497,6 +3521,7 @@ function buildFurniture(u){
   for(const x of [-6.13,-5.70]){ D(x-0.012,x+0.012,0.83,0.935,-1.75,-1.73,AM.frame); D(x-0.012,x+0.012,0.915,0.935,-1.75,-1.55,AM.frame); }
   /* tauleta de centre amb prestatge inferior */
   table(-7.35,-6.75,0.1,0.6,0.4,AM.furn,AM.frame); RB(-7.31,-6.79,0.14,0.165,0.14,0.56,AM.furn,0.01,0.005);
+  q=HAB.kx-HAB.db; qz=0;
   // CUINA: mobles baixos, taulell bisellat, forn integrat, aigüera, campana, mobles alts i nevera
   F(-7.7,-5.25,0,0.1,-4.7,-4.22,AM.frame); D(-7.7,-5.25,0.1,0.86,-4.7,-4.17,AM.wallIn); RB(-7.72,-5.23,0.86,0.9,-4.72,-4.12,AM.stair,0.01,0.005);
   for(const x of [-7.1,-6.5,-5.9]) D(x-0.004,x+0.004,0.12,0.84,-4.172,-4.164,AM.frame);
@@ -3522,30 +3547,12 @@ function buildFurniture(u){
     D(-5.15,-4.60,sy-0.008,sy,-4.64,-4.25,AM.glass); D(-5.15,-4.60,sy-0.012,sy+0.002,-4.255,-4.242,AM.wallIn);
   }
   buildFridgeCansAndDoor(u, y2, o);
-  // BANY: plat de dutxa amb mampara, vàter i lavabo amb moble i mirall
-  if(cases){ q=0; bathC(); } else {
-  RB(-7.72,-6.95,0,0.04,3.28,4.04,AM.wallIn,0.012,0.006); C(-7.36,-7.3,0.04,0.044,3.63,3.69,AM.frame,1,12);
-  D(-7.7,-7.0,0.04,1.95,4.03,4.045,AM.glass); D(-7.7,-7.0,1.95,1.965,4.025,4.05,AM.liftDoor);
-  D(-7.745,-7.72,0.95,1.95,3.65,3.67,AM.liftDoor); D(-7.745,-7.6,1.95,1.965,3.65,3.67,AM.liftDoor); C(-7.68,-7.52,1.93,1.95,3.58,3.74,AM.liftDoor,1,16);
-  D(-7.745,-7.7,1.0,1.08,3.6,3.72,AM.liftDoor);                                           // aixeta de la dutxa
-  C(-7.55,-7.25,0,0.38,4.2,4.6,AM.wallIn,1.25); C(-7.57,-7.23,0.38,0.415,4.17,4.6,AM.wallIn);   // vàter
-  RB(-7.58,-7.22,0.41,0.8,4.56,4.72,AM.wallIn,0.015,0.008); C(-7.42,-7.38,0.8,0.808,4.62,4.66,AM.liftDoor,1,10);
-  RB(-6.9,-6.4,0.16,0.78,4.38,4.72,AM.shelf,0.01,0.005); D(-6.88,-6.42,0.50,0.51,4.375,4.38,AM.frame);
-  for(const y of [0.34,0.66]) D(-6.72,-6.58,y,y+0.014,4.365,4.38,AM.liftDoor);            // tiradors lavabo
-  RB(-6.92,-6.38,0.78,0.84,4.36,4.72,AM.wallIn,0.012,0.006); C(-6.8,-6.5,0.84,0.846,4.42,4.64,AM.tile,1,20);
-  C(-6.665,-6.635,0.84,1.0,4.66,4.69,AM.liftDoor,1,8); D(-6.66,-6.64,0.97,0.99,4.58,4.68,AM.liftDoor);
-  D(-6.86,-6.44,0.99,1.46,4.715,4.725,AM.frame); D(-6.85,-6.45,1.0,1.45,4.725,4.735,AM.glassRail);   // mirall emmarcat
-  }
+  if(cases){ q=0; bathC(); }
   // DORMITORI 1: llit doble, tauleta de nit detallada, calaixera i escriptori de l'ordinador amb estructura metàl·lica i calaix
-  q=-HAB.dw; bed(-4.35,-2.45,2.95,4.35,'x0');
+  q=cases?-HAB.dw:-6.85; bed(-4.35,-2.45,2.95,4.35,'x0');
   nightstand(-4.35,-3.95,2.5,2.9,'+x'); lamp(-4.15,2.7,0.455);
-  q=0;
-  if(cases) wardrobe(-3.42,-2.24,4.12,4.73,'z',-1); else {
-  legs(-3.47,-2.73,4.43,4.69,0.08,AM.frame,0.025,1.2);
-  RB(-3.5,-2.7,0.08,0.73,4.4,4.72,AM.shelf,0.01,0.005); RB(-3.51,-2.69,0.73,0.755,4.39,4.73,AM.shelf,0.012,0.006);
-  for(const y of [0.30,0.52]) D(-3.48,-2.72,y-0.004,y+0.004,4.394,4.4,AM.frame);
-  for(const y of [0.19,0.41,0.63]) D(-3.17,-3.03,y-0.009,y+0.009,4.375,4.395,AM.liftDoor);
-  }
+  q=0; if(cases) wardrobe(-3.42,-2.24,4.12,4.73,'z',-1); else wardrobe(-8.40,-7.81,3.05,4.70,'-x');
+  q=HAB.px;
   /* escriptori de l'ordinador: sobre bisellat, bastidor metàl·lic fosc, potes fines i calaix esquerre (lliure a la dreta per a la torre) */
   RB(-3.3,-2.3,0.688,0.72,2.05,2.50,AM.furn,0.015,0.006);
   D(-3.26,-2.34,0.66,0.688,2.08,2.47,AM.frame);                                           // bastidor sota el taulell
@@ -3557,28 +3564,62 @@ function buildFurniture(u){
   C(-3.12,-2.84,0.41,0.455,2.34,2.60,AM.furn2,0.95,16);
   C(-2.995,-2.965,0.06,0.41,2.455,2.485,AM.frame,1,10);
   C(-3.14,-2.82,0.02,0.06,2.32,2.62,AM.frame,0.45,14);
-  // DORMITORI 2: llit (capçal a l'envà del dormitori 1) i tauleta de nit detallada
-  bed(-3.55,-2.25,-0.35,1.55,'z1');
-  nightstand(-4.05,-3.65,1.1,1.5,'-z'); lamp(-3.85,1.3,0.455);
-  if(cases){                                                                              // l'ample de més: armari i escriptori, a banda i banda de la porta
+  q=0;
+  if(cases){                                                                              // DORMITORI 2: llit (capçal a l'envà del dormitori 1), armari i escriptori a banda i banda de la porta
+    bed(-3.55,-2.25,-0.35,1.55,'z1');
+    nightstand(-4.05,-3.65,1.1,1.5,'-z'); lamp(-3.85,1.3,0.455);
     wardrobe(-5.44,-4.84,-2.12,-0.78,'x');
     table(-5.43,-4.88,0.48,1.50,0.74,AM.furn,AM.frame); chair(-4.72,0.99,1,0,AM.furn2);
     RB(-5.43,-5.22,1.25,1.27,0.55,1.45,AM.shelf,0.006,0.003);                               // prestatge
+    RB(-3.0,-2.3,0,0.018,-3.3,-2.6,AM.furn3,0.02,0.006);                                    // estora del rebedor
+    return;
   }
-  RB(-3.0,-2.3,0,0.018,-3.3,-2.6,AM.furn3,0.02,0.006);                                    // estora del rebedor
+  /* ---------- plantes tipus de l'edifici (js/coaxial.js: distEdifici) ---------- */
+  const n=u.nd, tall=(x0,x1,z0,z1)=>{                                                      // bany: dutxa [x0, x1] de paret a paret; z1: cara de l'envà del fons
+    RB(x0,x1,0,0.04,z0,z1,AM.wallIn,0.012,0.006); C((x0+x1)/2-0.03,(x0+x1)/2+0.03,0.04,0.044,(z0+z1)/2-0.03,(z0+z1)/2+0.03,AM.frame,1,12);
+    D(x0-0.006,x0+0.006,0.04,1.95,z0+0.55,z1,AM.glass); D(x0-0.012,x0+0.012,1.95,1.965,z0+0.55,z1,AM.liftDoor);
+    D(x1-0.03,x1-0.01,0.95,2.05,(z0+z1)/2-0.01,(z0+z1)/2+0.01,AM.liftDoor); D(x1-0.22,x1-0.01,2.03,2.05,(z0+z1)/2-0.01,(z0+z1)/2+0.01,AM.liftDoor);
+    C(x1-0.30,x1-0.12,2.01,2.03,(z0+z1)/2-0.09,(z0+z1)/2+0.09,AM.liftDoor,1,16); D(x1-0.05,x1-0.008,1.0,1.08,(z0+z1)/2-0.07,(z0+z1)/2+0.07,AM.liftDoor); };
+  const wc=(cx,z1)=>{ C(cx-0.15,cx+0.15,0,0.38,z1-0.52,z1-0.12,AM.wallIn,1.25); C(cx-0.17,cx+0.17,0.38,0.415,z1-0.55,z1-0.12,AM.wallIn);
+    RB(cx-0.18,cx+0.18,0.41,0.8,z1-0.17,z1-0.01,AM.wallIn,0.015,0.008); C(cx-0.02,cx+0.02,0.8,0.808,z1-0.11,z1-0.07,AM.liftDoor,1,10); };
+  const basin=(x0,x1,z1)=>{ const c=(x0+x1)/2; RB(x0,x1,0.16,0.78,z1-0.34,z1-0.005,AM.shelf,0.01,0.005); D(x0+0.02,x1-0.02,0.50,0.51,z1-0.345,z1-0.34,AM.frame);
+    for(const y of [0.34,0.66]) D(c-0.07,c+0.07,y,y+0.014,z1-0.355,z1-0.34,AM.liftDoor);
+    RB(x0-0.02,x1+0.02,0.78,0.84,z1-0.36,z1-0.005,AM.wallIn,0.012,0.006); C(c-0.14,c+0.14,0.84,0.846,z1-0.30,z1-0.08,AM.tile,1,20);
+    C(c-0.015,c+0.015,0.84,1.0,z1-0.06,z1-0.03,AM.liftDoor,1,8); D(c-0.01,c+0.01,0.97,0.99,z1-0.14,z1-0.04,AM.liftDoor);
+    D(x0,x1,0.99,1.58,z1-0.012,z1-0.004,AM.frame); D(x0+0.01,x1-0.01,1.0,1.57,z1-0.016,z1-0.012,AM.glassRail); };
+  tall(-6.12,-5.27,-1.03,0.18); wc(-6.50,0.20); basin(-7.42,-6.82,0.20);                                       // bany 1
+  tall(-5.97,-5.27,0.32,1.53); wc(-6.18,1.55); basin(-6.82,-6.42,1.55);                                          // bany 2
+  const washer=(cx,z0)=>{ RB(cx-0.3,cx+0.3,0.01,0.85,z0,z0+0.6,AM.wallIn,0.012,0.006); D(cx-0.28,cx+0.28,0.72,0.728,z0+0.6,z0+0.608,AM.frame); D(cx-0.17,cx+0.17,0.25,0.59,z0+0.6,z0+0.61,AM.car4); };
+  const single=(sx,sz)=>{ bed(sx,sx+1.9,sz,sz+0.9,'x0'); };
+  if(n>2){                                                                                  // dormitori del mig (F): llit individual sota la finestra, tauleta i armari
+    bed(-6.26,-5.36,2.75,4.64,'z1'); nightstand(-6.74,-6.34,4.25,4.65,'-z'); lamp(-6.54,4.45,0.455);
+    wardrobe(-7.69,-7.11,2.75,3.95,'x');
+    table(-4.62,-3.42,3.25,3.95,0.75,AM.furn,AM.frame); chair(-4.86,3.6,-1,0,AM.furn); chair(-3.18,3.6,1,0,AM.furn);   // taula a la sala
+  } else {                                                                                  // menjador obert a la sala
+    table(-7.05,-5.45,2.75,3.6,0.76,AM.furn,AM.frame); for(const x of [-6.7,-5.8]){ chair(x,2.5,0,-1,AM.furn); chair(x,3.85,0,1,AM.furn); }
+    RB(-7.68,-7.28,0,0.85,2.2,4.0,AM.shelf,0.01,0.005); D(-7.28,-7.272,0.03,0.82,3.096,3.104,AM.frame);        // bufet
+  }
+  if(n===4){                                                                                // M i R individuals, i safareig al fons del passadís
+    single(-11.19,0.62); nightstand(-11.19,-10.79,0.14,0.54,'+x'); lamp(-10.99,0.34,0.455); wardrobe(-9.24,-8.66,-1.02,0.35,'-x');
+    single(-11.19,-4.68); nightstand(-11.19,-10.79,-3.7,-3.3,'+x'); lamp(-10.99,-3.5,0.455); wardrobe(-9.24,-8.66,-4.68,-3.2,'-x');
+    q=0; washer(-10.85,-2.08); RB(-10.5,-9.95,0.86,0.9,-2.09,-1.65,AM.stair,0.01,0.005); D(-10.48,-9.97,0,0.86,-2.08,-1.68,AM.wallIn);
+  } else {
+    bed(-11.19,-9.29,0.12,1.47,'x0'); nightstand(-11.19,-10.79,-0.38,0.02,'+x'); lamp(-10.99,-0.18,0.455); wardrobe(-9.24,-8.66,-1.95,-0.25,'-x');
+    table(-10.55,-9.35,-3.8,-3.0,0.75,AM.furn,AM.frame); for(const x of [-10.2,-9.7]){ chair(x,-4.02,0,-1,AM.furn2); chair(x,-2.78,0,1,AM.furn2); }   // office de la cuina
+    washer(-8.9,-4.72);
+  }
+  RB(-3.3,-2.4,0,0.018,-3.3,-2.6,AM.furn3,0.02,0.006);                                    // estora del rebedor
+  C(-4.98,-4.92,0,1.65,-4.27,-4.21,AM.shelf,0.8,10); C(-5.08,-4.82,0,0.03,-4.37,-4.11,AM.frame,0.9,14);         // penjador
   if(u.id==='2A'){
-    table(-6.0,-5.0,-0.25,0.65,0.76,AM.furn,AM.frame); chair(-5.5,-0.52,0,-1,AM.furn); chair(-5.5,0.92,0,1,AM.furn);   // menjador
     /* planta amb test cònic i fulles escalonades */
-    C(-7.68,-7.38,0,0.34,2.3,2.6,AM.facade2,1.22,16); C(-7.70,-7.36,0.32,0.36,2.28,2.62,AM.facade2,1.02,16);
+    q=5.15; qz=1.95; C(-7.68,-7.38,0,0.34,2.3,2.6,AM.facade2,1.22,16); C(-7.70,-7.36,0.32,0.36,2.28,2.62,AM.facade2,1.02,16);
     C(-7.66,-7.40,0.32,0.35,2.32,2.58,AM.frame,1,12);
     for(const [dx,dz,y0,y1,rx,rz] of [[0,0,0.36,1.18,0.16,0.16],[-0.11,0.08,0.34,0.92,0.15,0.12],[0.10,-0.09,0.35,0.96,0.14,0.14],[0.08,0.11,0.36,0.85,0.13,0.13],[-0.09,-0.10,0.36,0.88,0.13,0.14]])
       E(-7.53+dx-rx,-7.53+dx+rx,y0,y1,2.45+dz-rz,2.45+dz+rz,AM.furn3);
-    RB(-3.6,-2.4,0,2.0,-2.1,-1.6,AM.shelf,0.01,0.005); D(-3.004,-2.996,0.02,1.98,-1.6,-1.594,AM.frame);   // armari del dormitori 2
-    for(const x of [-3.06,-2.94]) C(x-0.01,x+0.01,0.9,1.2,-1.594,-1.572,AM.liftDoor,1,8);
-    C(-4.18,-4.12,0,1.65,-4.27,-4.21,AM.shelf,0.8,10); C(-4.28,-4.02,0,0.03,-4.37,-4.11,AM.frame,0.9,14);   // penjador del rebedor
-    RB(-7.0,-5.6,0,0.018,0.0,2.4,AM.awning,0.03,0.006);                                   // catifa
+    q=qz=0;
+    RB(-4.95,-3.45,0,0.018,0.0,2.4,AM.awning,0.03,0.006);                                 // catifa
     C(-7.2,-6.6,0.7,0.73,5.4,6.0,AM.furn,1,24); C(-6.925,-6.875,0.04,0.7,5.675,5.725,AM.frame,1,12); C(-7.08,-6.72,0,0.04,5.52,5.88,AM.frame,0.7,16);   // taula rodona del balcó
-    chair(-7.45,5.7,-1,0,AM.furn); chair(-6.35,5.7,1,0,AM.furn);
+    chair(-7.35,5.7,-1,0,AM.furn); chair(-6.25,5.7,1,0,AM.furn);
   }
 }
 
@@ -3588,18 +3629,17 @@ function buildFurniture(u){
 function buildRefs(){
   for(let f=-1; f<=ROOF; f++){
     const y = yb(f); const bas=f===-1;
-    const w=bas?20.4:16, d=bas?27:20, cx=bas?2.2:0, cz=bas?-8.5:-5;
+    const Bs=BLD.bas, w=bas?Bs.x1-Bs.x0:BLD.x1-BLD.x0, d=bas?27:20, cx=bas?(Bs.x0+Bs.x1)/2:0, cz=bas?-8.5:-5;
     const g=new THREE.EdgesGeometry(new THREE.BoxGeometry(w,0.01,d)); const l=new THREE.LineSegments(g,AM.ref); l.position.set(cx,y,cz);
     l.userData={kind:'ref', floor:f}; scene.add(l); G.refs.push(l);
-    G.refLabels.push({text: FLOORNAME(f), pos:V(-8.6,y+0.3,4.6), floor:f, cls:'ref'});
+    G.refLabels.push({text: FLOORNAME(f), pos:V(BLD.x0-0.6,y+0.3,4.6), floor:f, cls:'ref'});
   }
-  for(const u of UNITS) G.refLabels.push({text:unitTitle(u), pos:V(mx(u,-5),yb(u.f)+2.4,mz(u,4.2)), floor:u.f, unit:u.id, cls:'ref', unitLbl:true});
-  const r2=[["Rebedor",-3.2,-3.6],["Sala d'estar",-6.2,0.6],["Cuina",-6.2,-3.2],["Dormitori 1",-3.2,3.3],["Dormitori 2",-3.2,0],["Bany (sense preses)",-6.9,3.9],["Balcó",-5.1,5.7]];
-  for(const u of UNITS) for(const [t,x,z] of r2) G.refLabels.push({text:t,pos:V(mx(u,x),yb(u.f)+1.25,mz(u,z)),floor:u.f,unit:u.id,cls:'room'});
+  for(const u of UNITS) G.refLabels.push({text:`${unitTitle(u)} · ${u.nd} dormitoris`, pos:V(mx(u,-6.7),yb(u.f)+2.4,mz(u,4.2)), floor:u.f, unit:u.id, cls:'ref', unitLbl:true});
+  for(const u of UNITS) for(const [t,x,z] of distOf(u).rooms) G.refLabels.push({text:t,pos:V(mx(u,x),yb(u.f)+1.25,mz(u,z)),floor:u.f,unit:u.id,cls:'room'});
   const Z=(t,x,y,z,f)=>G.refLabels.push({text:t,pos:V(x,y,z),floor:f,cls:'zone'});
-  for(const f of FLOORS){ const y=yb(f); for(const s of TERR) Z('Terrassa comunitària',mx({s},-5),y+1.3,mz({s},0),f); Z('Distribuïdor',0,y+1.2,-2.2,f); Z('Escala',-1.4,y+1.6,2.4,f); Z('Ascensor',1.15,y+2.4,3.7,f); Z('Patinet d\'instal·lacions',0.8,y+2.95,-5.0,f); Z('Pati de llums',0,y+0.8,-11.5,f); }
-  Z('Vestíbul d\'entrada',3.6,1.4,1.5,0); Z('Botiga (local comercial)',-5,1.6,-3,0); Z('Local de serveis',5.2,1.4,-9,0); Z('Passadís posterior',-1.2,1.3,-10,0); Z('Escala',-1.4,1.6,2.4,0); Z('Ascensor',1.15,2.4,3.7,0);
-  Z('Aparcament (16 places)',0,-1.4,-14.5,-1); Z('Rampa d\'accés de vehicles',10.2,-1.0,-4,-1); Z('Vestíbul d\'independència',0,-1.6,-0.8,-1); Z('Trasters',-5,-1.4,1.5,-1); Z('Trasters',5,-1.4,1.5,-1); Z('Escala',-1.4,-1.4,2.4,-1); Z('Ascensor',1.15,-0.6,3.7,-1);
+  for(const f of FLOORS){ const y=yb(f); for(const s of TERR) Z('Terrassa comunitària',mx({s},-6.7),y+1.3,mz({s},0),f); Z('Distribuïdor',0,y+1.2,-2.2,f); Z('Escala',-1.4,y+1.6,2.4,f); Z('Ascensor',1.15,y+2.4,3.7,f); Z('Patinet d\'instal·lacions',0.8,y+2.95,-5.0,f); Z('Pati de llums',0,y+0.8,-11.5,f); }
+  Z('Vestíbul d\'entrada',3.6,1.4,1.5,0); for(const l of LOCS) Z(l.name,(l.r[0]+l.r[1])/2,1.7,l.r[3]-2.6,0); Z('Oficines',-6.7,1.6,-10.5,0); Z('Local de serveis',7,1.4,-8.5,0); Z('Passadís posterior',-1.2,1.3,-10,0); Z('Escala',-1.4,1.6,2.4,0); Z('Ascensor',1.15,2.4,3.7,0);
+  Z('Aparcament (18 places)',0,-1.4,-14.5,-1); Z('Rampa d\'accés de vehicles',13.7,-1.0,-4,-1); Z('Vestíbul d\'independència',0,-1.6,-0.8,-1); Z('Trasters',-6.7,-1.4,1.5,-1); Z('Trasters',6.7,-1.4,1.5,-1); Z('Escala',-1.4,-1.4,2.4,-1); Z('Ascensor',1.15,-0.6,3.7,-1);
   Z('Caseta d\'escala',-0.9,17.0+DYR,2.2,ROOF); Z('Pati de llums',0,15.6+DYR,-11.5,ROOF);
 }
 

@@ -8,16 +8,24 @@
 const MODEL = document.documentElement.dataset.model || 'edifici';
 /* ---------- configuració de l'edifici ----------
    L'adreça de la pàgina tria les plantes d'habitatges (2–8), els habitatges per planta (1–4: A, B, C i D, per aquest ordre) i
-   la topologia de la fibra: index.html?plantes=6&hab=3&fo=estrella. Sense paràmetres, 4 × 4 en arbre-branca (el model de cases
+   la topologia de la fibra: index.html?plantes=6&hab=3&fo=estrella&dorm=243&local=farmacia. Sense paràmetres, 4 × 4 en arbre-branca (el model de cases
    també fa servir aquests valors). La finestra per triar-la és a js/config.js.
+   dorm: dormitoris (2–4) de les portes A, B, C i D, a l'atzar cada vegada que es genera l'edifici; cada porta és igual a totes les
+   plantes (una sola planta tipus). local: activitat del tercer local de la planta baixa, també a l'atzar. Tots dos queden escrits a
+   l'adreça, i així un edifici es pot recuperar i compartir.
    ictDims: dimensionament mínim del RD 346/2011 (text consolidat) segons el nombre de PAU:
    - parells (annex II, 3.3.2): demanda × 1,2 → mànega normalitzada; regletes d'entrada 1,5 vegades les de sortida (2 vegades fins
      a 10 PAU). ppf: parells que es treuen a cada planta (una regleta de 10 com a màxim);
    - fibra (annex II, 3.3.4): 2 fibres per habitatge × 1,2 → cable normalitzat; fins a 20 PAU, també es pot fer en estrella;
    - canalització externa (annex III, 5.2) i principal (annex III, 5.7.1): nombre de tubs. */
 const FO_STAR_MAX = 20;
+/* locals de la planta baixa: el forn i la botiga d'informàtica hi són sempre; el tercer va a l'atzar; al darrere, unes oficines */
+const LOCALS3={farmacia:'Farmàcia', perruqueria:'Perruqueria', queviures:'Queviures'};
+const NLOC = MODEL==='edifici' ? 4 : 1;   // locals i oficines (3 línies cadascun: RD 346/2011, annex II, 3.1.2)
+const rndDorm = () => Array.from({length:4},()=>2+Math.floor(Math.random()*3)).join('');
+const rndLocal = () => Object.keys(LOCALS3)[Math.floor(Math.random()*3)];
 function ictDims(nf, nh){
-  const N=nf*nh, lin=2*N+5, pt=[25,50,75,100].find(n=>n>=lin*1.2), m=N<=10?2:1.5;
+  const N=nf*nh, lin=2*N+3*NLOC+2, pt=[25,50,75,100].find(n=>n>=lin*1.2), m=N<=10?2:1.5;
   return {nf, nh, N, lin, pt, ppf:Math.min(10,Math.floor(pt/nf)), nin:Math.ceil(m*pt/10), nout:Math.ceil(pt/10), mult:m,
     fib:[48,96].find(n=>n>=2*N*1.2), ext:N<=4?3:N<=20?4:5, tubs:N<=10?5:N<=20?6:N<=30?7:8, starOK:N<=FO_STAR_MAX,
     recinte: nf<=3&&N<=16 ? 'RITU' : N<=30 ? 'RITU-A' : null};   // recinte únic que la norma admetria (annex III, 4.5)
@@ -25,18 +33,22 @@ function ictDims(nf, nh){
 const CONF = (()=>{
   const q=new URLSearchParams(MODEL==='edifici'?location.search:''), n=(k,d,a,b)=>{ const v=+q.get(k); return Number.isInteger(v)&&v>=a&&v<=b?v:d; };
   const c=ictDims(n('plantes',4,2,8),n('hab',4,1,4));
+  /* amb ?debug i sense paràmetre, un edifici fix (les proves han de ser repetibles) */
+  const dbg=q.has('debug'), dm=q.get('dorm')||'';
+  c.dorm = /^[234]{1,4}$/.test(dm) ? (dm+'3333').slice(0,4) : dbg||MODEL!=='edifici' ? '3423' : rndDorm();
+  c.local = LOCALS3[q.get('local')] ? q.get('local') : dbg||MODEL!=='edifici' ? 'farmacia' : rndLocal();
   c.star = c.starOK && q.get('fo')==='estrella'; c.set=['plantes','hab','fo'].some(k=>q.has(k));
   return c;
 })();
 const NF=CONF.nf, ROOF=NF+1, FLOORS=Array.from({length:NF},(_,i)=>i+1);   // plantes d'habitatges i número de planta de la coberta
-const NUM=['cap','un','dos','tres','quatre','cinc','sis','set','vuit'], NUMF=['cap','una','dues','tres','quatre','cinc','sis','set','vuit'];
+const NUM=['cap','un','dos','tres','quatre','cinc','sis','set','vuit','nou','deu','onze','dotze','tretze','catorze','quinze','setze'], NUMF=['cap','una','dues','tres','quatre','cinc','sis','set','vuit'];
 const ORD = {1:'1r',2:'2n',3:'3r',4:'4t',5:'5è',6:'6è',7:'7è',8:'8è'};
 let FLOORNAME = f => f===-1 ? 'Soterrani' : f===0 ? 'Planta baixa' : f===ROOF ? 'Coberta' : `${f}a planta`;
 const SIDES = ['A','B','C','D'].slice(0,CONF.nh), TERR = ['A','B','C','D'].slice(CONF.nh);   // TERR: costats amb terrassa comunitària
 /* costats del distribuïdor amb habitatges: [sufix dels id, nom, portes] */
 const CSIDES = [['e','esquerra',['A','D']],['d','dreta',['B','C']]].map(([k,n,ss])=>[k,n,ss.filter(s=>SIDES.includes(s))]).filter(x=>x[2].length);
 const UNITS = [];
-if (MODEL==='edifici') for (const f of FLOORS) for (const s of SIDES) UNITS.push({id:`${f}${s}`, f, s, name:`${ORD[f]} ${s}`});
+if (MODEL==='edifici') for (const f of FLOORS) for (const s of SIDES) UNITS.push({id:`${f}${s}`, f, s, nd:+CONF.dorm['ABCD'.indexOf(s)], name:`${ORD[f]} ${s}`});   // nd: dormitoris
 const FPU = 2*UNITS.length+2<=48 || MODEL!=='edifici' ? 2 : 1;   // connectors de cada habitatge al panell de sortida de fibra (48)
 const UNIT = id => UNITS.find(u => u.id === id);
 const unitTitle = u => u.title || `Habitatge ${u.name}`;
@@ -46,7 +58,7 @@ const CFG = {
   unitFloors:FLOORS,                            // plantes amb habitatges
   whole:'Edifici complet',                      // nom de la vista sencera
   rits:'RITS',                                  // nom del recinte de la capçalera
-  clamp:{x:[-16,16], y:[-4,22+3*(NF-4)], z:[-24,16]},    // límits del punt de mira de la càmera
+  clamp:{x:[-20,20], y:[-4,22+3*(NF-4)], z:[-24,16]},    // límits del punt de mira de la càmera
   sceneLabel:"Escena 3D de l'edifici",
   welcome:null, about:null,                     // HTML de benvinguda i «Sobre el model» (null: els de l'edifici)
   keepFacade:null, backOf:null, viewOf:null     // funcions opcionals per a ensureVisible(), frameEl() i bestView()
@@ -172,7 +184,7 @@ def({id:'xd_fo', fam:'xarxa', layer:'xarxes', svc:'fo', tram:'dist', tech:'fo', 
 def({id:'xd_pt', fam:'xarxa', layer:'xarxes', svc:'pt', tram:'dist', tech:'pt', floor:null, vertical:true, zone:'comuna',
  name:'Xarxa de distribució de parells (mànega de '+CONF.pt+' parells)', sigla:'',
  what:'És una mànega multiparell de '+CONF.pt+' parells (Ø'+PT_D[CONF.pt]+' mm) que surt de les regletes de sortida del RITI, va per la safata i puja per la canalització principal. A cada planta entra al registre secundari, s\'apropa a la placa del fons, on va subjectada amb brides, i torna al tub de dalt. Al sangrat s\'obre una finestra a la coberta i se\'n treuen els '+CONF.ppf+' parells de la planta cap a la regleta; a la '+NF+'a planta la mànega acaba al registre amb un caputxó ('+PT_RES+').',
- purpose:'Porta les línies de l\'edifici des del punt d\'interconnexió fins al punt de distribució de cada planta. Dimensionament (RD 346/2011, annex II): '+CONF.N+' habitatges × 2 línies + local 3 + serveis comuns 2 = '+CONF.lin+' línies; × 1,2 de reserva = '+String(+(CONF.lin*1.2).toFixed(1)).replace('.',',')+' → cable normalitzat de '+CONF.pt+' parells.',
+ purpose:'Porta les línies de l\'edifici des del punt d\'interconnexió fins al punt de distribució de cada planta. Dimensionament (RD 346/2011, annex II): '+CONF.N+' habitatges × 2 línies + '+NUM[NLOC]+' locals × 3 + serveis comuns 2 = '+CONF.lin+' línies; × 1,2 de reserva = '+String(+(CONF.lin*1.2).toFixed(1)).replace('.',',')+' → cable normalitzat de '+CONF.pt+' parells.',
  where:'RITI (regletes de sortida) → tub de parells de la canalització principal → registres secundaris de la 1a a la '+NF+'a planta.',
  connects:'Regletes de sortida del punt d\'interconnexió ↔ regleta de 10 parells de cada registre secundari (parells '+llista(FLOORS.map(f=>`${CONF.ppf*(f-1)+1}–${CONF.ppf*f} a la ${f}a${f===1?' planta':''}`))+'; '+PT_RES2+').',
  example:'Si s\'avaria el parell que va al 2n '+(SIDES[1]||'A')+', el tècnic pot passar la línia '+(PT_FREE===1?'al parell lliure':'a un dels '+NUM[PT_FREE]+' parells lliures')+' de la regleta de la 2a planta sense estendre cap cable nou.',
@@ -456,12 +468,14 @@ if (MODEL==='edifici') for (const f of FLOORS) {
 /* ---------------- Elements per habitatge (tots complets) ----------------
    Dotació de preses segons el RD 346/2011 (annex I 3.5.1; annex II 3.5.1-3.5.3)
    i l'annex III 5.13 (redacció de l'Ordre ECE/983/2019) per a un habitatge amb
-   sala d'estar, cuina i dos dormitoris (el bany no porta preses). */
+   sala d'estar, cuina i de dos a quatre dormitoris (els banys no porten preses). */
 const ROOMS = [
   {k:'sala',  name:'sala d\'estar', de:'de la sala d\'estar', a:'a la sala d\'estar', la:'la sala d\'estar', principal:true},
   {k:'cuina', name:'cuina',        de:'de la cuina',        a:'a la cuina',        la:'la cuina'},
   {k:'d1',    name:'dormitori 1',  de:'del dormitori 1',    a:'al dormitori 1',    la:'el dormitori 1', principal:true},
-  {k:'d2',    name:'dormitori 2',  de:'del dormitori 2',    a:'al dormitori 2',    la:'el dormitori 2'}
+  {k:'d2',    name:'dormitori 2',  de:'del dormitori 2',    a:'al dormitori 2',    la:'el dormitori 2'},
+  {k:'d3',    name:'dormitori 3',  de:'del dormitori 3',    a:'al dormitori 3',    la:'el dormitori 3'},
+  {k:'d4',    name:'dormitori 4',  de:'del dormitori 4',    a:'al dormitori 4',    la:'el dormitori 4'}
 ];
 const ROOM = k => ROOMS.find(r=>r.k===k);
 /* preses de cada habitatge: k = part de l'id, t = tipus, room, dbl = BAT doble */
@@ -473,6 +487,12 @@ const PRESES = [
   {k:'tba_sala', t:'tba', room:'sala'}, {k:'tba_d1', t:'tba', room:'d1'},
   {k:'fo_sala', t:'fo', room:'sala'}
 ];
+/* preses de l'habitatge u: cada dormitori de més (3 i 4) porta una presa de RTV i una BAT RJ45 simple */
+const PRESN={2:PRESES, 3:[...PRESES,{k:'rtv_d3', t:'rtv', room:'d3'},{k:'dat_d3', t:'dat', room:'d3'}]};
+PRESN[4]=[...PRESN[3],{k:'rtv_d4', t:'rtv', room:'d4'},{k:'dat_d4', t:'dat', room:'d4'}];
+const presesOf = u => PRESN[u.nd||2];
+/* PAU + repartidor de RTV segons les sortides (Televes, full tècnic DS11220014): referència, mides i pèrdues TER/SAT */
+const PAURTV={4:{ref:'519534', mm:'109 × 54 × 18 mm', db:'9/8 dB'}, 5:{ref:'519535', mm:'uns 170 × 54 × 18 mm', db:'11/10 dB'}, 6:{ref:'519536', mm:'uns 175 × 54 × 18 mm', db:'12/11 dB'}};
 const PTYPE = {
   rtv:{svc:'rtv', tech:'coax', reg:'Registre de presa de RTV', bat:'Base d\'accés de terminal de RTV', net:'xi_rtv'},
   dat:{svc:'pt',  tech:'pt',   reg:'Registre de presa de parells trenats', bat:'Base d\'accés de terminal RJ45', net:'xi_dat'},
@@ -485,6 +505,7 @@ const cap = s => s[0].toUpperCase()+s.slice(1);
    amb el nom de l'habitatge); el model de cases hi posa «de la casa 1», etc. */
 function defUnit(u) {
   const f=u.f, P=FLOORNAME(f).toLowerCase(), N=u.name, DEL=u.del||`del ${N}`, AL=u.al||`al ${N}`, ELN=u.el||`el ${N}`, U=u.id, ex = U==='2A', K=(u.s==='A'||u.s==='D')?'e':'d';
+  const nd=u.nd||2, nr=nd+2, PV=PAURTV[nr], DD=Array.from({length:nd},(_,i)=>`dormitori ${i+1}`), D2=DD.slice(1), NRF=NUMF[nr];   // nr: estàncies amb presa (sala, cuina i dormitoris)
   def({id:`cs_${U}`, fam:'canal', layer:'canalitzacions', svc:'all', floor:f, unit:U, zone:'comuna', main: ex,
    name:`Canalització secundària, accés ${AL}`, sigla:'',
    what:'Són els tres tubs de Ø25 mm que porten els cables des del registre de pas del distribuïdor fins al registre de terminació de xarxa de l\'habitatge. Formen l\'últim tram de la canalització secundària, que dona suport a la xarxa de dispersió.',
@@ -508,7 +529,7 @@ function defUnit(u) {
    what:'Són els tubs encastats, independents i de Ø20 mm com a mínim, que van en estrella des del registre de terminació de xarxa fins a cada registre de presa.',
    purpose:'Allotgen la xarxa interior. Cada registre de presa té el seu propi tub independent.',
    where:`Dins ${DEL}, sempre per dins de la paret. Surten pel lateral del registre de terminació de xarxa, van per l'extradossat del rebedor, pugen fins a una franja alta (a uns 2,2–2,7 m), segueixen pels envans, per sobre de les portes, i baixen fins a cada presa.`,
-   connects:'Dotze tubs, un per registre: quatre de RTV, quatre de parells trenats, dos de coaxial de TBA, un de fibra òptica i un cap al registre de presa configurable. Els onze que van a les estàncies passen per un registre de pas (rebedor), perquè entre registres no hi hagi més de dues corbes de 90°.',
+   connects:`${cap(NUM[2*nr+4])} tubs, un per registre: ${NUM[nr]} de RTV, ${NUM[nr]} de parells trenats, dos de coaxial de TBA, un de fibra òptica i un cap al registre de presa configurable. Els ${NUM[2*nr+3]} que van a les estàncies passen per un registre de pas (rebedor), perquè entre registres no hi hagi més de dues corbes de 90°.`,
    example:'Per arribar a la sala, alguns tubs fan diversos canvis de direcció; el registre de pas permet estirar el cable sense forçar-lo.',
    confusion:'Si es trenca un tub, el cable pot continuar intacte, i a l\'inrevés: tub (canalització) i cable (xarxa) són coses diferents.',
    nets:[`xi_rtv_${U}`,`xi_dat_${U}`,`xi_tba_${U}`,`xi_fo_${U}`], links:[`rtr_${U}`,`rpas_${U}`,`rpc1_${U}`,`rpc2_${U}`]});
@@ -544,11 +565,11 @@ function defUnit(u) {
 
   /* PAU i elements del registre de terminació de xarxa */
   def({id:`pau_rtv_${U}`, fam:'punt', layer:'punts', svc:'rtv', floor:f, unit:U, zone:'frontera comuna/privada', parent:`rtr_${U}`,
-   name:`PAU + repartidor de RTV (2 entrades, una carregada, 4 sortides F; exemple: Televes ref. 519534) — ${N}`, sigla:'PAU',
-   what:"És un únic element passiu de zamac (109 × 54 × 18 mm) amb sis connectors F roscats cap avall: l'entrada (fletxa amunt), l'entrada carregada (símbol de la resistència) i quatre sortides (fletxa avall), una per cada presa de RTV de l'habitatge. Banda de 5 a 2.400 MHz, amb 8–9 dB de pèrdua de distribució.",
+   name:`PAU + repartidor de RTV (2 entrades, una carregada, ${nr} sortides F; exemple: Televes ref. ${PV.ref}) — ${N}`, sigla:'PAU',
+   what:`És un únic element passiu de zamac (${PV.mm}) amb ${NUM[nr+2]} connectors F roscats cap avall: l'entrada (fletxa amunt), l'entrada carregada (símbol de la resistència) i ${NRF} sortides (fletxa avall), una per cada presa de RTV de l'habitatge. Banda de 5 a 2.400 MHz, amb ${PV.db} de pèrdua de distribució (TER/SAT).`,
    purpose:"Separa la instal·lació comuna de la privada (frontera de responsabilitats) i, alhora, reparteix el senyal en estrella cap a les preses.",
    where:`Dins del registre de terminació de xarxa ${DEL} (rebedor).`,
-   connects:"Entrada ← cable de dispersió 1 (blanc), que és el que arriba a les preses. Entrada carregada ← cable de dispersió 2 (negre): queda en reserva, tancat a dins amb una càrrega de 75 Ω. Els dos cables baixen per davant del PAU i fan una U per entrar als connectors per sota. Sortides → quatre cables coaxials interiors: cuina, sala d'estar, dormitori 2 i dormitori 1 (una presa per estància, sense comptar el bany).",
+   connects:`Entrada ← cable de dispersió 1 (blanc), que és el que arriba a les preses. Entrada carregada ← cable de dispersió 2 (negre): queda en reserva, tancat a dins amb una càrrega de 75 Ω. Els dos cables baixen per davant del PAU i fan una U per entrar als connectors per sota. Sortides → ${NUM[nr]} cables coaxials interiors: ${llista(['cuina','sala d\'estar',...DD])} (una presa per estància, sense comptar els banys).`,
    example:"Si la comunitat posa un servei diferent al cable 2, n'hi ha prou d'intercanviar els connectors del cable blanc i del negre entre les dues entrades: no cal cap obra ni cap càrrega externa.",
    confusion:"No és un derivador de planta: el derivador és a la zona comuna i alimenta habitatges; el PAU + repartidor és dins de l'habitatge i alimenta preses. L'entrada carregada ja porta la càrrega de 75 Ω a dins: el cable que no es fa servir hi queda connectat i ben terminat.",
    nets:[`xs_rtv_${U}`,`xi_rtv_${U}`], links:[`rtr_${U}`]});
@@ -589,8 +610,8 @@ function defUnit(u) {
    confusion:'És un registre (caixa) buit, no una presa equipada: la normativa en demana un a prop del PAU.',
    canals:[`ci_${U}`], links:[`rtr_${U}`]});
   for(const [id,nm,sz,tp,nt,pas,ns,ps] of [
-    ['rpas','de parells trenats i fibra','160 × 200 mm','tipus B, per a parells trenats i fibra (100 × 100 × 40 mm)','cinc tubs: quatre de parells trenats i un de fibra òptica','sis cables de parells trenats i un de fibra',[`xi_dat_${U}`,`xi_fo_${U}`],'la caixa de baix'],
-    ['rpc1','de RTV','160 × 160 mm','tipus C, per a cable coaxial (100 × 160 × 40 mm)','quatre tubs de RTV','quatre coaxials de RTV',[`xi_rtv_${U}`],'la caixa del mig'],
+    ['rpas','de parells trenats i fibra','160 × 200 mm','tipus B, per a parells trenats i fibra (100 × 100 × 40 mm)',`${NUM[nr+1]} tubs: ${NUM[nr]} de parells trenats i un de fibra òptica`,`${NUM[nr+2]} cables de parells trenats i un de fibra`,[`xi_dat_${U}`,`xi_fo_${U}`],'la caixa de baix'],
+    ['rpc1','de RTV','160 × 160 mm','tipus C, per a cable coaxial (100 × 160 × 40 mm)',`${NUM[nr]} tubs de RTV`,`${NUM[nr]} coaxials de RTV`,[`xi_rtv_${U}`],'la caixa del mig'],
     ['rpc2','de TBA','160 × 100 mm','tipus C, per a cable coaxial (100 × 160 × 40 mm)','dos tubs de TBA','dos coaxials de TBA',[`xi_tba_${U}`],'la caixa de dalt']])
   def({id:`${id}_${U}`, fam:'recinte', layer:'registres', svc:'all', floor:f, unit:U, zone:'privada', container:true, lid:true,
    name:`Registre de pas ${nm} — ${N}`, sigla:'',
@@ -608,7 +629,7 @@ function defUnit(u) {
    what:'Són els cables coaxials que surten de les sortides del PAU + repartidor i van en estrella fins a cada registre de presa de RTV.',
    purpose:'Porten la ràdio i la televisió a cada estància.',
    where:`Canalització interior ${DEL} (un tub per presa).`,
-   connects:'PAU + repartidor → quatre BAT de RTV: sala d\'estar, cuina, dormitori 1 i dormitori 2. Normativa: una presa per estància, excepte banys i trasters, amb un mínim de dues.',
+   connects:`PAU + repartidor → ${NRF} BAT de RTV: ${llista(['sala d\'estar','cuina',...DD])}. Normativa: una presa per estància, excepte banys i trasters, amb un mínim de dues.`,
    example:'El cable de la sala és independent del de la cuina: si un es fa malbé, els altres continuen funcionant.',
    confusion:'La xarxa interior és zona privada: la comunitat és responsable fins al PAU.',
    canals:[`ci_${U}`], links:[`pau_rtv_${U}`]});
@@ -617,7 +638,7 @@ function defUnit(u) {
    what:'Són cables de parells trenats que surten del registre de terminació de xarxa, acabats en connectors RJ45 etiquetats, i van en estrella fins a les BAT RJ45.',
    purpose:'Permeten connectar ordinadors, televisors intel·ligents o telèfons a l\'encaminador o al PAU de parells.',
    where:`Canalització interior ${DEL} (un tub per registre de presa).`,
-   connects:'Sis cables: dos a la BAT doble de la sala, dos a la BAT doble del dormitori 1, un a la BAT de la cuina i un a la del dormitori 2.',
+   connects:`${cap(NUM[nr+2])} cables: dos a la BAT doble de la sala, dos a la BAT doble del dormitori 1, un a la BAT de la cuina i un a la ${nd===2?'del dormitori 2':`de cada un dels altres dormitoris (${llista(D2.map(d=>d.slice(-1)))})`}.`,
    example:'L\'encaminador de la sala envia dades pel segon connector de la BAT doble fins al registre de terminació de xarxa; allà un latiguillo les passa al cable del dormitori 1.',
    confusion:'Aquest cable no és fibra: la fibra acaba a la presa òptica i a l\'ONT. Després de l\'encaminador, les dades van per parells trenats.',
    canals:[`ci_${U}`], links:[`pau_pt_${U}`,`router_${U}`]});
@@ -641,14 +662,14 @@ function defUnit(u) {
    canals:[`ci_${U}`], links:[`pau_fo_${U}`,`bat_fo_sala_${U}`]});
 
   /* registres de presa i BAT */
-  for (const p of PRESES) {
+  for (const p of presesOf(u)) {
     const T=PTYPE[p.t], R=ROOM(p.room), pid=`${p.k}_${U}`;
     const dblTxt = p.dbl ? ' doble (dos connectors RJ45 alimentats per cables independents)' : '';
     const why = {
       rtv:'Normativa: una presa de RTV per estància, excepte banys i trasters (mínim dues).',
       dat: p.room==='sala' ? (p.dbl ? 'Normativa: una presa RJ45 a cada estància excepte banys i trasters; a la sala, una BAT doble a menys de 50 cm de la presa de fibra.' : '')
           : p.room==='d1' ? (p.dbl ? 'Normativa: una altra estància ha de tenir una BAT doble; aquí és el dormitori 1.' : '')
-          : 'Normativa: una presa RJ45 a cada estància excepte banys i trasters; a la cuina i al dormitori 2, una BAT simple.',
+          : 'Normativa: una presa RJ45 a cada estància excepte banys i trasters; a la cuina i als altres dormitoris, una BAT simple.',
       tba:'Normativa: dues preses coaxials de TBA, en dues estàncies diferents (aquí, les dues estàncies principals).',
       fo:'Normativa (última redacció): una presa de fibra òptica en una estància principal, preferiblement la sala d\'estar, a prop de la BAT RJ45 doble.'
     }[p.t];
@@ -1285,7 +1306,8 @@ const SIMPLIFICATIONS = [
  'Registre secundari: els coaxials van per carrils arran de la placa del fons i pugen junt a les parets; la fibra i els parells de dispersió hi passen per davant; els baixants entren i surten dels tubs en posicions fixes. Sangrat de la mànega: es representa una finestra de 16 cm amb la coberta oberta, 8 grups de parells en pas (en lloc dels parells reals que hi passen) i els '+CONF.ppf+' parells de la planta, trenats, que entren per sota a la regleta; les escomeses en surten per dalt.',
  'Per defecte els cables tenen un aspecte real habitual: els dos coaxials de distribució de RTV es distingeixen pel color (cable 1 blanc, cable 2 negre, també a la dispersió), la fibra és groga i els connectors SC/APC verds. Les opcions «per tram» i «per tecnologia» són un codi didàctic d\'aquesta aplicació. Cap color és obligatori.',
  'Les canalitzacions tenen el nombre de tubs i el diàmetre del RD 346/2011; els tubs es dibuixen translúcids i llisos (sense corrugat), excepte a la coberta i al RITS.',
- 'Tots els habitatges tenen la mateixa distribució (sala d\'estar, cuina, dos dormitoris, bany i rebedor'+({1:'',2:'; el B és simètric',3:'; els B i C són simètrics',4:'; els B, C i D són simètrics'})[CONF.nh]+(CONF.nh>1?' de l\'A respecte dels eixos de l\'edifici':'')+') i la dotació mínima de preses: 4 de RTV, 4 registres de parells trenats (2 amb BAT doble: sala i dormitori 1), 2 coaxials de TBA, 1 de fibra òptica a la sala i 1 registre configurable. Les preses de corrent properes no es dibuixen.',
+ 'Els habitatges tenen de 2 a 4 dormitoris ('+SIDES.map((k,i)=>`${k}: ${CONF.dorm[i]}`).join(', ')+'), a més de sala d\'estar, cuina, dos banys, distribuïdor i rebedor; el nombre es tria a l\'atzar en generar l\'edifici i cada porta és igual a totes les plantes. Hi ha una distribució per a cada nombre de dormitoris, reflectida segons la porta. Dotació mínima de preses: 1 de RTV i 1 registre de parells trenats per estància (amb BAT doble a la sala i al dormitori 1), 2 coaxials de TBA, 1 de fibra òptica a la sala i 1 registre configurable. Les preses de corrent properes no es dibuixen.',
+ 'Locals de la planta baixa: es compten a la previsió de línies (3 per local, RD 346/2011, annex II, 3.1.2), però la seva xarxa de dispersió i interior no es dibuixa. Els noms i els productes són inventats.',
  'Les preses s\'han situat de manera orientativa. En un projecte real la posició depèn del mobiliari previst i de les distàncies que fixa la normativa.',
  CONF.star ? 'Fibra en estrella: un cable de dues fibres per habitatge, sense empalmaments, des del registre principal òptic del RITI fins al PAU. El RD 346/2011 (annex II, 3.3.4) ho preveu fins a 20 PAU. Al panell de sortida tots els cables entren per un sol premsaestopes i les safates es dibuixen igual que amb un cable multifibra.'
   : 'La xarxa de distribució de fibra es mostra com un sol cable multifibra. Configuració escollida: empalmament a la caixa de segregació de cada planta i fibres en pas per a les altres plantes.',
@@ -1301,7 +1323,7 @@ const SIMPLIFICATIONS = [
  'RITS: els colors dels cables i tubs són els d\'una instal·lació real habitual (exterior PE negre, interior PVC blanc, corrugat negre, tub elèctric gris); és una tria de representació, no una obligació. Fora del RITS els cables tornen al codi de colors didàctic de la llegenda.',
  'RITS: els canals dels amplificadors monocanal (23, 26, 27, 29, 32, 34, 36, 38, 40 i 45) són d\'exemple. Els ponts F de 48 mm (ref. 5074) uneixen en Z l\'entrada o sortida superior d\'un mòdul amb la inferior del mòdul de la dreta; l\'ordre exacte s\'ha de verificar al manual d\'instal·lació.',
  'RITS: la posició de l\'anell de terra, del quadre i de les bases és una decisió del model. No s\'han verificat les dimensions mínimes, el nivell d\'il·luminació (lux), la renovació d\'aire ni la resistència de terra: el model no certifica el compliment del reglament.',
- 'Edifici: soterrani d\'aparcament (16 places), planta baixa amb vestíbul, RITI, local de serveis i botiga, '+NUMF[NF]+' plantes '+nHab("d'un habitatge",'de # habitatges')+' ('+llista(SIDES)+')'+(TERR.length?' amb terrassa comunitària':'')+' i coberta amb el RITS. La distribució s\'inspira en tipologies habituals d\'edificis plurifamiliars amb nucli d\'escala i ascensor centrals; és orientativa i no és un projecte arquitectònic ni comprova el CTE, l\'accessibilitat ni la normativa urbanística.',
- 'L\'interior de tots els habitatges té la mateixa ICT. El 2n A té més mobiliari per fer-lo més reconeixible; la resta en tenen una versió bàsica. L\'ascensor es representa amb el pou, les portes de replà i la cabina, que apareix a la planta on es crida; no se\'n simula el moviment.'
+ 'Edifici: soterrani d\'aparcament (18 places), planta baixa amb vestíbul, RITI, local de serveis, tres locals comercials (forn de pa, informàtica i '+LOCALS3[CONF.local].toLowerCase()+') i oficines, '+NUMF[NF]+' plantes '+nHab("d'un habitatge",'de # habitatges')+' ('+llista(SIDES)+')'+(TERR.length?' amb terrassa comunitària':'')+' i coberta amb el RITS. La distribució s\'inspira en tipologies habituals d\'edificis plurifamiliars amb nucli d\'escala i ascensor centrals; és orientativa i no és un projecte arquitectònic ni comprova el CTE, l\'accessibilitat ni la normativa urbanística.',
+ 'Tots els habitatges tenen la mateixa estructura d\'ICT; només canvia el nombre de preses. El 2n A té més mobiliari per fer-lo més reconeixible; la resta en tenen una versió bàsica. L\'ascensor es representa amb el pou, les portes de replà i la cabina, que apareix a la planta on es crida; no se\'n simula el moviment.'
 ];
 

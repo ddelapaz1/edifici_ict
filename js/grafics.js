@@ -44,15 +44,22 @@ const GFX_ROOMS = MODEL==='cases' ? `
   /* edifici: estances de cada habitatge (en coordenades de l'habitatge A reflectides), nucli, planta baixa i aparcament */
   float gfxRoom(vec3 p, out vec3 c, out float id){
     c=p; id=0.0; float f=floor(p.y/3.0+0.0005), y=f*3.0;
-    if(f<-0.5){ if(p.y<-3.05 || p.x<-8.0 || p.x>12.1 || p.z<-22.0 || p.z>4.75 || (p.x>8.0 && p.z>-12.0)) return 0.0;
+    if(f<-0.5){ if(p.y<-3.05 || p.x<-11.5 || p.x>15.6 || p.z<-22.0 || p.z>4.75 || (p.x>11.5 && p.z>-12.0)) return 0.0;
       c=vec3(floor(p.x/5.0)*5.0+2.5,-0.5,floor(p.z/5.0)*5.0+2.5); id=-1.0; return 1.0; }
-    if(f>${NF}.5 || abs(p.x)>7.76 || p.z<-14.76 || p.z>4.76) return 0.0;
+    if(f>${NF}.5 || abs(p.x)>11.26 || p.z<-14.76 || p.z>4.76) return 0.0;
     float ax=abs(p.x);
-    if(f<0.5){ c=vec3(p.x<-2.1?-5.0:p.x<5.7?1.8:6.8, 2.6, floor(p.z/4.5)*4.5+2.25); id=p.x<-2.1?3.0:-2.0; return 1.0; }
+    if(f<0.5){ if(p.x<-2.1){ c=vec3(p.z<-6.05?(p.x<-7.0?-9.0:-4.6):p.x<-6.8?-9.05:-4.45, 2.6, p.z<-6.05?-10.4:p.z<-2.0?-4.0:1.6); id=3.0; return 1.0; }
+      c=vec3(p.x<5.7?1.8:8.5, 2.6, p.x>5.7&&p.z>-2.5?1.6:floor(p.z/4.5)*4.5+2.25); id=p.x>5.7&&p.z>-2.5?3.0:-2.0; return 1.0; }
     if(ax<2.1){ if(p.z<-8.0) return 0.0; c=vec3(0.0,y+2.65,p.z<-1.0?-4.0:2.2); id=-2.0; return 1.0; }
     float s=sign(p.x), q=p.z<-5.0?1.0:0.0, z=q>0.5?-10.0-p.z:p.z; vec2 r;
-    if(ax>4.4) r = z<-1.8 ? vec2(6.1,-3.2) : z<3.2 ? vec2(6.1,0.7) : vec2(6.6,4.0);
-    else r = z<-2.2 ? vec2(3.3,-3.5) : z<1.6 ? vec2(3.3,-0.3) : vec2(3.3,3.1);
+    /* estances de les tres plantes tipus (js/coaxial.js, distEdifici); n: dormitoris de la porta */
+    float n = q<0.5 ? (s<0.0?${CONF.dorm[0]}.0:${CONF.dorm[1]}.0) : (s>0.0?${CONF.dorm[2]}.0:${CONF.dorm[3]}.0);
+    if(ax<5.2) r = z<-1.1 ? vec2(3.7,-3.0) : vec2(3.8,1.9);
+    else if(z<-2.15) r = n>3.5 ? (ax<8.6?vec2(6.9,-3.4):vec2(9.9,-3.4)) : vec2(8.0,-3.4);
+    else if(z>1.6) r = ax<7.75 ? vec2(6.4,3.2) : vec2(9.5,3.2);
+    else if(ax>8.6) r = n>3.5 ? (z<-1.1?(ax>9.5?vec2(10.4,-1.6):vec2(7.6,-1.6)):vec2(9.9,0.2)) : vec2(9.9,-0.3);
+    else if(z<-1.1 || ax>7.65) r = vec2(7.9,-1.3);
+    else r = z<0.25 ? vec2(6.4,-0.4) : ax<6.9 ? vec2(6.0,0.9) : vec2(7.9,-1.3);
     c=vec3(s*r.x, y+2.55, q>0.5?-10.0-r.y:r.y); id=r.x*3.1+r.y*7.7+f*13.0+s*5.0+q*29.0; return 1.0;
   }
   vec3 gfxPost(vec3 p){ return vec3(floor((p.x+7.0)/14.0+0.5)*14.0-7.0, 5.30, 8.9); }`;

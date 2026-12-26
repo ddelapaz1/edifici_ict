@@ -1,7 +1,8 @@
 /* =====================================================================
    CONFIGURACIÓ DE L'EDIFICI (només index.html): finestra inicial per triar les plantes, els habitatges per planta i la
-   topologia de la fibra. La tria va a l'adreça (?plantes=6&hab=3&fo=estrella) i la pàgina es torna a carregar: dades.js la
-   llegeix a CONF i tot el model es construeix amb aquells valors. També omple els selectors de plantes i portes.
+   topologia de la fibra. La tria va a l'adreça (?plantes=6&hab=3&fo=estrella&dorm=243&local=farmacia) i la pàgina es torna a carregar: dades.js la
+   llegeix a CONF i tot el model es construeix amb aquells valors. També omple els selectors de plantes i portes. Els dormitoris de
+   cada porta (dorm) i el tercer local de la planta baixa (local) no es trien: surten a l'atzar cada vegada que es genera l'edifici.
    ===================================================================== */
 'use strict';
 (function(){   // selectors i botons de vistes segons l'edifici (hud.js en llegeix les opcions)
@@ -23,6 +24,8 @@ const CONFUI=(()=>{
     <h3>Plantes d'habitatges</h3>${seg('nf',[2,3,4,5,6,7,8],"Plantes d'habitatges")}
     <h3>Habitatges per planta</h3>${seg('nh',[1,2,3,4],'Habitatges per planta')}
     <p class="small muted" id="cfTerr"></p>
+    <h3>Dormitoris i locals</h3>
+    <p class="small" id="cfDorm"></p>
     <h3>Distribució de la fibra òptica</h3>
     <div class="cfo" role="group" aria-label="Distribució de la fibra òptica">
      <button type="button" data-ck="star" data-cv="0"><b>Arbre-branca</b><span>Un cable multifibra i una caixa de segregació a cada planta</span></button>
@@ -49,18 +52,21 @@ const CONFUI=(()=>{
     const d=ictDims(C.nf,C.nh), star=C.star&&d.starOK, on=(b,v)=>b.setAttribute('aria-pressed',String(v));
     D.querySelectorAll('[data-ck]').forEach(b=>{ const k=b.dataset.ck, v=+b.dataset.cv; on(b,k==='star'?!!v===star:C[k]===v); if(k==='star'&&v) b.disabled=!d.starOK; });
     $('#cfTerr').textContent = d.nh<4 ? `${d.nh===3?"L'espai de l'habitatge que falta és una terrassa comunitària":'Els espais lliures són terrasses comunitàries'} a cada planta.` : 'Quatre habitatges: A i B davant, C i D darrere.';
+    $('#cfDorm').innerHTML = `Cada porta tindrà <b>de 2 a 4 dormitoris, a l'atzar</b>, i serà igual a totes les plantes. A la planta baixa hi haurà un forn de pa, una botiga d'informàtica, un tercer local a l'atzar i oficines.${start?'':`<br><span class="muted">Edifici actual: ${SIDES.map((k,i)=>`${k}, ${CONF.dorm[i]}`).join(' · ')} dormitoris.</span>`}`;
     $('#cfNote').textContent = d.starOK ? `Amb ${d.N} PAU es poden fer servir totes dues (RD 346/2011: estrella fins a ${FO_STAR_MAX} PAU).`
       : `Amb ${d.N} PAU (més de ${FO_STAR_MAX}) el model fa servir arbre-branca. El RD 346/2011 només admet l'estrella si la canalització principal ho permet i el projecte ho justifica.`;
     $('#cfPrev').innerHTML=preview(d,star);
-    $('#cfSum').innerHTML=[['Habitatges (PAU)',d.N],['Canalització principal',`${d.tubs} tubs Ø50`],['Canalització externa',`${Math.max(4,d.ext)} tubs Ø63`],['Mànega de parells',`${d.pt} parells`],['Fibra vertical',star?`${d.N} cables de 2 fibres`:`1 cable de ${d.fib} fibres`]].map(([a,b])=>`<div><dt>${a}</dt><dd>${b}</dd></div>`).join('');
+    $('#cfSum').innerHTML=[['Habitatges (PAU)',d.N],['Dormitoris per habitatge','2 a 4'],['Línies de parells',`${d.lin} (× 1,2)`],['Canalització principal',`${d.tubs} tubs Ø50`],['Canalització externa',`${Math.max(4,d.ext)} tubs Ø63`],['Mànega de parells',`${d.pt} parells`],['Fibra vertical',star?`${d.N} cables de 2 fibres`:`1 cable de ${d.fib} fibres`]].map(([a,b])=>`<div><dt>${a}</dt><dd>${b}</dd></div>`).join('');
   }
   const close=()=>{ if(D.open) D.close(); };
   function build(){ if(start){ start=false; close(); init(); } else close(); }
   function go(){
     const d=ictDims(C.nf,C.nh), star=C.star&&d.starOK, q=new URLSearchParams(location.search);
-    q.set('plantes',C.nf); q.set('hab',C.nh); q.set('fo',star?'estrella':'arbre');
+    /* a l'inici ja hi ha una tria a l'atzar feta (CONF); si l'edifici ja és construït, se'n fa una de nova */
+    const same=start&&C.nf===CONF.nf&&C.nh===CONF.nh&&star===CONF.star;
+    q.set('plantes',C.nf); q.set('hab',C.nh); q.set('fo',star?'estrella':'arbre'); q.set('dorm',(same?CONF.dorm:rndDorm()).slice(0,C.nh)); q.set('local',same?CONF.local:rndLocal());
     try{ localStorage.setItem('ict3d.conf',JSON.stringify({nf:C.nf,nh:C.nh,star})); }catch(_){}
-    if(C.nf===CONF.nf&&C.nh===CONF.nh&&star===CONF.star){ try{ history.replaceState(null,'','?'+q); }catch(_){} build(); }   // ja és l'edifici carregat
+    if(same){ try{ history.replaceState(null,'','?'+q); }catch(_){} build(); }   // ja és l'edifici carregat
     else location.search='?'+q;
   }
   D.addEventListener('click',e=>{ const b=e.target.closest('[data-ck]'); if(!b||b.disabled) return; const k=b.dataset.ck, v=+b.dataset.cv; C[k]=k==='star'?!!v:v; draw(); });
@@ -74,5 +80,7 @@ const CONFUI=(()=>{
   $('#btnConf').onclick=()=>open(false);
   return {open};
 })();
+/* una adreça sense els dormitoris o el local (d'abans que n'hi hagués) els pren a l'atzar i els desa, perquè en recarregar surti el mateix edifici */
+if(CONF.set) try{ const q=new URLSearchParams(location.search); q.set('dorm',CONF.dorm.slice(0,CONF.nh)); q.set('local',CONF.local); history.replaceState(null,'','?'+q); }catch(_){}
 /* arrencada: si l'adreça no diu quin edifici és, primer es tria (amb ?debug es carrega el de 4 × 4 directament) */
 function confStart(){ if(CONF.set||/[?&]debug\b/.test(location.search)) init(); else CONFUI.open(true); }

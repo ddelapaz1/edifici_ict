@@ -966,6 +966,9 @@ const PPOS = {
   rtv_d2:{x:-4.0,z:-2.11,dir:1}, dat_d2:{x:-3.83,z:-2.11,dir:1},
   rtv_d1:{x:-4.2,z:1.69,dir:1}, tba_d1:{x:-3.88,z:1.69,dir:1}, dat_d1:{x:-3.5,z:1.69,dir:1}
 };
+/* desplaçament (m) cap al fons respecte de la disposició A de l'edifici: dw, envà principal i el que s'hi recolza als dormitoris;
+   db, sala, cuina i bany. A l'edifici són 0; les cases, més fondes, els canvien (js/cases.js) */
+const HAB={dw:0, db:0};
 function dedupe(pts){ const o=[]; for(const p of pts){ const l=o[o.length-1]; if(!l || Math.hypot(l[0]-p[0],l[1]-p[1],l[2]-p[2])>1e-4) o.push(p); } return o; }
 
 /* multiplexor passiu RJ45 de l'RTR (1 entrada, 8 sortides telefòniques i 1 sortida ADSL), 142 × 60 × 24 mm.
@@ -1140,7 +1143,7 @@ function batPlate(el,t,dbl,C,N){
   return fo;
 }
 function buildInterior(u){
-  const y=yb(u.f), U=u.id, X=x=>mx(u,x), Z=z=>mz(u,z), sz=SZ(u);
+  const y=yb(u.f), U=u.id, X=x=>mx(u,x), Z=z=>mz(u,z), sz=SZ(u), XB=x=>X(x-HAB.db);   // XB: equips de la sala
   /* PAU i elements dins del RTR */
   /* PAU + repartidor de RTV (Televes 519534): entrada ← cable 1 (blanc), entrada carregada ← cable 2 (negre, en reserva),
      4 sortides → preses. Les sortides s'assignen d'esquerra a dreta (coordenades lògiques) a cuina, sala, dormitori 2 i 1. */
@@ -1284,10 +1287,10 @@ function buildInterior(u){
      Boques en coordenades de la disposició A (x) i alçada sobre el prestatge; ONTZ i ROUZ: cara posterior. */
   const SHY=y+0.97, ONTX=-5.80, ONTZ=-1.6425, ROUX=-6.16, ROUZ=-1.65, RJD=0.013;
   const OP={fo:[-5.79,0.045], lan:[-5.88,0.045]}, RP={wan:[-6.06,0.026], lan:[-6.24,-6.215,-6.19,-6.165].map(x=>[x,0.026])};
-  const jackBack=(box,cx,[x,h],zb,frame)=>{ const lx=(X(x)-X(cx))*sz;                         // boca RJ45 al panell posterior
+  const jackBack=(box,cx,[x,h],zb,frame)=>{ const lx=(XB(x)-XB(cx))*sz;                         // boca RJ45 al panell posterior
     box(0.0165,0.0145,0.0012,lx,h,zb-0.0004,frame); box(0.0125,0.0095,0.0014,lx,h,zb-0.0006,0x0E0F10); box(0.009,0.0012,0.0016,lx,h-0.0036,zb-0.0006,0xD9B44A); };
   /* ONT: xassís blanc arrodonit, base de peu, franja de ventilació i 4 LED d'estat */
-  devBuild(`ont_${U}`,devM(X(ONTX),SHY,Z(-1.60)),({box,rr})=>{
+  devBuild(`ont_${U}`,devM(XB(ONTX),SHY,Z(-1.60)),({box,rr})=>{
     rr(0.24,0.18,0.085,0.012,0.004,0,0.10,0,0xF4F5F7);
     box(0.20,0.014,0.095,0,0.007,0,0xDCDFE4);
     box(0.22,0.005,0.088,0,0.165,0,0xE2E5EA);
@@ -1298,7 +1301,7 @@ function buildInterior(u){
     for(let i=0;i<9;i++) box(0.12,0.003,0.001,0,0.09+i*0.009,-0.0425,0xC4C9D0);                 // reixeta posterior
   },[[0.26,0.22,0.14,0,0.10,0]]);
   /* Encaminador Wi-Fi: cos fosc bisellat, frontal inclinat amb LEDs, 3 antenes articulades i, al darrere, 1 WAN i 4 LAN */
-  devBuild(`router_${U}`,devM(X(ROUX),SHY,Z(ROUZ+0.09)),({box,rr,cyl})=>{
+  devBuild(`router_${U}`,devM(XB(ROUX),SHY,Z(ROUZ+0.09)),({box,rr,cyl})=>{
     rr(0.28,0.052,0.18,0.01,0.004,0,0.032,0,0x2A2F36);
     box(0.26,0.008,0.16,0,0.004,0,0x1B1E22);
     box(0.24,0.012,0.006,0,0.032,0.089,0x1A1D21);
@@ -1309,22 +1312,22 @@ function buildInterior(u){
       rr(0.014,0.20,0.007,0.004,0.0015,ax,0.150,-0.09,0x262B31,-0.12);
     }
   },[[0.30,0.24,0.22,0,0.12,0]]);
-  const BACK=V(0,0,-sz), backPlug=(el,[x,h],zb)=>rj45(el,V(X(x),SHY+h,Z(zb+RJD)),V(0,0,sz),UP);   // mascle endollat al panell posterior
+  const BACK=V(0,0,-sz), backPlug=(el,[x,h],zb)=>rj45(el,V(XB(x),SHY+h,Z(zb+RJD)),V(0,0,sz),UP);   // mascle endollat al panell posterior
   const softTo=(key,el,pts,t0,t1,o)=>cable(key,el,pts,Object.assign({tram:'usr',soft:[t0,t1]},o)), IN=[0,0,sz], OUT=[0,0,-sz];   // IN: cap a la sala; OUT: cap a la paret
   /* latiguillo SC/APC: surt de la presa òptica, puja per la ranura del prestatge i entra al port òptic del darrere de l'ONT */
-  { const mate=scAdapter(`ont_${U}`,V(X(OP.fo[0]),SHY+OP.fo[1],Z(ONTZ-0.0032)),V(0,0,sz),V(1,0,0),true), ot=scPlug(`ont_${U}`,mate,BACK,V(1,0,0)), b=FO_BAT;
-    softTo(`patch_fo_${U}`,`ont_${U}`,[b,[b[0],y+0.42,Z(-1.664)],[X(-5.875),y+0.67,Z(-1.70)],[X(-5.80),y+0.92,Z(-1.722)],ot],IN,IN,{tech:'fo',svc:'fo', from:`bat_fo_sala_${U}`, to:`ont_${U}`}); }
+  { const mate=scAdapter(`ont_${U}`,V(XB(OP.fo[0]),SHY+OP.fo[1],Z(ONTZ-0.0032)),V(0,0,sz),V(1,0,0),true), ot=scPlug(`ont_${U}`,mate,BACK,V(1,0,0)), b=FO_BAT;
+    softTo(`patch_fo_${U}`,`ont_${U}`,[b,[b[0],y+0.42,Z(-1.664)],[XB(-5.875),y+0.67,Z(-1.70)],[XB(-5.80),y+0.92,Z(-1.722)],ot],IN,IN,{tech:'fo',svc:'fo', from:`bat_fo_sala_${U}`, to:`ont_${U}`}); }
   /* latiguillo Ethernet ONT → WAN de l'encaminador: fa una U per darrere dels dos equips */
   { const a=backPlug(`router_${U}`,OP.lan,ONTZ), b=backPlug(`router_${U}`,RP.wan,ROUZ);
-    softTo(`patch_eth_${U}`,`router_${U}`,[a,[X(-5.925),SHY+0.025,Z(-1.722)],[X(-6.015),SHY+0.013,Z(-1.724)],b],OUT,IN,{tech:'pt',svc:'fo', from:`ont_${U}`, to:`router_${U}`}); }
+    softTo(`patch_eth_${U}`,`router_${U}`,[a,[XB(-5.925),SHY+0.025,Z(-1.722)],[XB(-6.015),SHY+0.013,Z(-1.724)],b],OUT,IN,{tech:'pt',svc:'fo', from:`ont_${U}`, to:`router_${U}`}); }
   /* latiguillos endollats a les boques de les BAT (la més propera al recorregut original) */
   const near=(el,x,t)=>BATP[el].filter(q=>q.t===t).sort((a,b)=>Math.abs(a.p.x-x)-Math.abs(b.p.x-x))[0];
   const plugRJ=(el,q)=>V(...rj45(el,q.p,q.n.clone().negate(),V(0,-1,0))).addScaledVector(q.n,-0.006).toArray();   // el cable comença 6 mm dins del caputxó
-  { const pl=plugRJ(`router_${U}`,near(`bat_dat_sala_${U}`,X(-6.25),'rj45')), a=backPlug(`router_${U}`,RP.lan[0],ROUZ);
-    softTo(`patch_ret_${U}`,`router_${U}`,[a,[X(-6.243),y+0.92,Z(-1.722)],[X(-6.268),y+0.66,Z(-1.708)],[pl[0],y+0.42,Z(-1.668)],pl],OUT,OUT,{tech:'pt',svc:'pt', from:`router_${U}`, to:`bat_dat_sala_${U}`}); }
+  { const pl=plugRJ(`router_${U}`,near(`bat_dat_sala_${U}`,XB(-6.25),'rj45')), a=backPlug(`router_${U}`,RP.lan[0],ROUZ);
+    softTo(`patch_ret_${U}`,`router_${U}`,[a,[XB(-6.243),y+0.92,Z(-1.722)],[XB(-6.268),y+0.66,Z(-1.708)],[pl[0],y+0.42,Z(-1.668)],pl],OUT,OUT,{tech:'pt',svc:'pt', from:`router_${U}`, to:`bat_dat_sala_${U}`}); }
   /* Televisor 50" (112 × 64 cm): marc ultrafí, cos posterior escalonat, pedestal d'alumini i pantalla amb imatge */
-  { const el=`tv_${U}`, tx=X(-7.1), tz=Z(-1.35);
-    const pX=(X(-6.92)-tx)*sz;                                                                   // panell de connectors (x del model)
+  { const el=`tv_${U}`, tx=XB(-7.1), tz=Z(-1.35);
+    const pX=(XB(-6.92)-tx)*sz;                                                                   // panell de connectors (x del model)
     devBuild(el,devM(tx,y+0.45,tz),({box,rr})=>{
       rr(0.38,0.18,0.012,0.016,0.003,0,0.006,0.01,0x353B42,Math.PI/2);                            // base del pedestal arrodonida en planta
       rr(0.085,0.15,0.028,0.006,0.003,0,0.085,-0.012,0x2C3138);                                   // coll del suport
@@ -1339,7 +1342,7 @@ function buildInterior(u){
   /* connector IEC femella acodat (90°): el tram estret (Ø9,2 mm) entra sencer dins de la boca TV fins al graó del cos;
      colze amb el caputxó gris cap avall. El cable comença dins del caputxó (no se'n veu l'extrem), baixa, fa una corba
      davant de la paret i puja fins al televisor */
-  { const q=near(`bat_rtv_sala_${U}`,X(-6.99),'tv'), at=d=>q.p.clone().addScaledVector(q.n,d), el=`tv_${U}`, MET=0xC3C7CB, BOOT=0x9EA3A8;
+  { const q=near(`bat_rtv_sala_${U}`,XB(-6.99),'tv'), at=d=>q.p.clone().addScaledVector(q.n,d), el=`tv_${U}`, MET=0xC3C7CB, BOOT=0x9EA3A8;
     rCyl(el,0.0046,0.0085,at(-0.00375),q.n,MET,'zamak',{seg:24});                                 // tram estret, dins del forat
     rCyl(el,0.0068,0.012,at(0.0065),q.n,MET,'zamak',{seg:28});                                    // cos (el graó queda arran de la placa)
     const e=at(0.0195);                                                                            // eix vertical del colze
@@ -1349,9 +1352,9 @@ function buildInterior(u){
     rCyl(el,0.0062,0.016,e.clone().add(V(0,-0.0178,0)),UP,BOOT,'plastic',{seg:28,r2:0.0071});     // caputxó
     const st=e.clone().add(V(0,-0.02,0)), bk=Z(-1.389);
     /* l'altre extrem entra per darrere del televisor, al panell de connectors (IEC recte) */
-    const te=d=>V(X(-6.92),y+0.67,bk-sz*d);
+    const te=d=>V(XB(-6.92),y+0.67,bk-sz*d);
     rCyl(el,0.0085,0.002,te(0.001),q.n,0x2A2D31,'plastic',{seg:24}); rCyl(el,0.0068,0.014,te(0.009),q.n,MET,'zamak',{seg:28}); rCyl(el,0.0062,0.018,te(0.025),q.n,BOOT,'plastic',{seg:28});
-    softTo(`tv_patch_${U}`,el,[st.toArray(),[st.x,y+0.2904,Z(-1.7066)],[st.x,y+0.2777,Z(-1.6785)],[st.x,y+0.2837,Z(-1.6539)],[st.x,y+0.3068,Z(-1.6316)],[X(-6.945),y+0.53,Z(-1.575)],te(0.032).toArray()],[0,-1,0],IN,{tech:'coax',svc:'rtv', from:`bat_rtv_sala_${U}`, to:el}); }
+    softTo(`tv_patch_${U}`,el,[st.toArray(),[st.x,y+0.2904,Z(-1.7066)],[st.x,y+0.2777,Z(-1.6785)],[st.x,y+0.2837,Z(-1.6539)],[st.x,y+0.3068,Z(-1.6316)],[XB(-6.945),y+0.53,Z(-1.575)],te(0.032).toArray()],[0,-1,0],IN,{tech:'coax',svc:'rtv', from:`bat_rtv_sala_${U}`, to:el}); }
   /* Ordinador de sobretaula: monitor 24" amb peu ergonòmic, pantalla, teclat, ratolí i torre ATX detallada sota la taula */
   { const el=`pc_${U}`, mx0=X(-2.78), mz0=Z(2.19), tx=X(-2.54), tz=Z(2.27), ioX=(X(-2.595)-tx)*sz;
     devBuild(el,devM(mx0,y+0.72,mz0),({box,rr,cyl})=>{
@@ -3300,8 +3303,9 @@ function monkiCanGeo(){
   return MONKI_CAN_GEO;
 }
 function buildFridgeCansAndDoor(u, y2, o){
+  const UXZ_=(u,x,z)=>UXZ(u,x-HAB.db,z);
   const canBase=monkiCanGeo();
-  const pH=UXZ(u,-5.20,-4.125), pE=UXZ(u,-4.55,-4.125), pOut=UXZ(u,-5.20,-4.00);
+  const pH=UXZ_(u,-5.20,-4.125), pE=UXZ_(u,-4.55,-4.125), pOut=UXZ_(u,-5.20,-4.00);
   const along=pE.clone().sub(pH).normalize(), swing=pOut.clone().sub(pH).normalize();
   const fwdAng=Math.atan2(swing.x, swing.z);                                              // orientació de la cara de la llauna cap a la cuina
   /* 6 nivells × 6 columnes × 2 fileres = 72 llaunes dins la nevera (fusionades en una sola malla per habitatge) */
@@ -3311,7 +3315,7 @@ function buildFridgeCansAndDoor(u, y2, o){
     for(let ri=0;ri<2;ri++){
       const lz=-4.54+ri*0.18;
       for(let ci=0;ci<6;ci++){
-        const lx=-5.095+ci*0.088, p=UXZ(u,lx,lz);
+        const lx=-5.095+ci*0.088, p=UXZ_(u,lx,lz);
         const jit=(((si*7+ri*13+ci*5)%9)-4)*0.055;
         const g=canBase.clone(); g.rotateY(fwdAng+jit); g.translate(p.x,sy,p.z);
         aGeo(g, AM.monkiCan, o);
@@ -3349,14 +3353,14 @@ function buildFridgeCansAndDoor(u, y2, o){
   regLeaf({key:`nev:${u.id}`, label:`porta de la nevera ${u.del||'del '+u.name}`, piv, kind:'rot', base:rot0, open:ang, arch:true, flags:o});
 }
 /* mitgera del costat del RTR (z −5 a −4,75) */
-function partyWall(u, y, o){ UB(u,-7.75,-2.2,y,y+ENVANS.H,-5,-4.75,AM.wall,Object.assign({exact:true},o)); }
+function partyWall(u, y, o){ UB(u,ENVANS.xr,-2.2,y,y+ENVANS.H,-5,-4.75,AM.wall,Object.assign({exact:true},o)); }
 /* envans interiors (ENVANS, js/coaxial.js): opacs fins a mitja alçada i translúcids fins al sostre, amb les llindes de les
    portes; a la part alta es veu la franja de tubs que hi van encastats — disposició A */
 function buildPartitions(u){
   const y=yb(u.f), o={floor:u.f,unit:u.id}, B=UWB(u), e=Object.assign({exact:true},o), eg=Object.assign({noColl:true},e), t=ENVANS.t, c=ENVANS.cut;
   for(const [ax,a0,a1,m,ds] of ENVANS.W){
     wallOps(B,ax,a0,a1,m-t,m+t,y,y+c,ds.map(d=>[...d,0,c]),AM.wallIn,e);
-    const ops=ds.map(d=>[...d,0,ENVANS.door-c]); if(m===-4.4) ops.push([CXG.a0,CXG.a1,CXP[0].y0-c,CXP[2].y1-c]);
+    const ops=ds.map(d=>[...d,0,ENVANS.door-c]); if(m===ENVANS.xm) ops.push([CXG.a0,CXG.a1,CXP[0].y0-c,CXP[2].y1-c]);
     wallOps(B,ax,a0,a1,m-t,m+t,y+c,y+ENVANS.H,ops,AM.ghost,eg);
   }
   /* extradossat del rebedor (XTR): la cara queda arran del RTR i del registre configurable; a dins hi van els tubs */
@@ -3369,13 +3373,14 @@ function buildPartitions(u){
    El 2n A en té més (menjador, armaris, planta, balcó). */
 function buildFurniture(u){
   const y2=yb(u.f), o={floor:u.f,unit:u.id};
-  const F=(x0,x1,y0,y1,z0,z1,m)=>UB(u,x0,x1,y2+y0,y2+y1,z0,z1,m,o);                                       // caixa
-  const D=(x0,x1,y0,y1,z0,z1,m)=>UG(u,new THREE.BoxGeometry(1,1,1),x0,x1,y2+y0,y2+y1,z0,z1,m,o);           // caixa sense inflar
-  const C=(x0,x1,y0,y1,z0,z1,m,rt=1,seg=18)=>UG(u,new THREE.CylinderGeometry(0.5*rt,0.5,1,seg),x0,x1,y2+y0,y2+y1,z0,z1,m,o);   // cilindre el·líptic; rt: radi de dalt relatiu
-  const E=(x0,x1,y0,y1,z0,z1,m)=>UG(u,new THREE.SphereGeometry(0.5,16,10),x0,x1,y2+y0,y2+y1,z0,z1,m,o);    // el·lipsoide
+  const cases=MODEL==='cases'; let q=-HAB.db;                                              // q: desplaçament en x de l'estància que es mobla
+  const F=(x0,x1,y0,y1,z0,z1,m)=>UB(u,x0+q,x1+q,y2+y0,y2+y1,z0,z1,m,o);                                       // caixa
+  const D=(x0,x1,y0,y1,z0,z1,m)=>UG(u,new THREE.BoxGeometry(1,1,1),x0+q,x1+q,y2+y0,y2+y1,z0,z1,m,o);           // caixa sense inflar
+  const C=(x0,x1,y0,y1,z0,z1,m,rt=1,seg=18)=>UG(u,new THREE.CylinderGeometry(0.5*rt,0.5,1,seg),x0+q,x1+q,y2+y0,y2+y1,z0,z1,m,o);   // cilindre el·líptic; rt: radi de dalt relatiu
+  const E=(x0,x1,y0,y1,z0,z1,m)=>UG(u,new THREE.SphereGeometry(0.5,16,10),x0+q,x1+q,y2+y0,y2+y1,z0,z1,m,o);    // el·lipsoide
   /* caixa bisellada/arrodonida en coordenades reals (funciona igual en habitatges reflectits i cases girades) */
   const RB=(x0,x1,y0,y1,z0,z1,m,r=0.02,bev=r*0.55)=>{
-    const a=UXZ(u,x0,z0), b=UXZ(u,x1,z1), sx=Math.abs(b.x-a.x), sy=y1-y0, sz=Math.abs(b.z-a.z);
+    const a=UXZ(u,x0+q,z0), b=UXZ(u,x1+q,z1), sx=Math.abs(b.x-a.x), sy=y1-y0, sz=Math.abs(b.z-a.z);
     if(sx<1e-3||sy<1e-3||sz<1e-3) return;
     const bv=Math.min(bev,sx*0.24,sy*0.24,sz*0.24), rr=Math.min(Math.max(r,bv+0.001),sx*0.45,sy*0.45);
     const g=rrectGeo(sx,sy,sz,rr,bv,null,[2,4]); g.translate((a.x+b.x)/2,y2+(y0+y1)/2,(a.z+b.z)/2); aGeo(g,m,o);
@@ -3426,6 +3431,33 @@ function buildFurniture(u){
     B(0.58,L+0.02,0.32,0.52,-0.025,0.02,AM.furn2,RB); B(0.58,L+0.02,0.32,0.52,W-0.02,W+0.025,AM.furn2,RB); B(L-0.02,L+0.025,0.32,0.52,-0.02,W+0.02,AM.furn2,RB);
     const n=W>1.2?2:1, w=(W-0.12)/n; for(let i=0;i<n;i++) B(0.07,0.46,0.48,0.64,0.07+i*w,0.03+(i+1)*w,AM.wallIn,E);   // coixins bombats
   };
+  /* bany de les cases (3,7 × 1,7 m; x sense desplaçar): dutxa d'obra de paret a paret, vàter, moble de 1 m amb dues piques, rentadora i
+     tovalloler. La porta és a l'envà z = 2,95 (x de −6,6 a −5,85) */
+  const bathC=()=>{
+    RB(-9.23,-8.35,0,0.035,3.02,4.73,AM.tile,0.012,0.006); D(-8.90,-8.68,0.035,0.039,3.84,3.90,AM.frame);   // plat de 88 × 170 cm i desguàs
+    D(-8.362,-8.35,0.035,2.0,3.75,4.73,AM.glass); D(-8.368,-8.344,2.0,2.018,3.75,4.73,AM.liftDoor); D(-8.368,-8.344,0.035,2.0,3.735,3.75,AM.liftDoor);   // mampara
+    D(-8.81,-8.79,0.95,2.08,4.715,4.735,AM.liftDoor); D(-8.81,-8.79,2.06,2.08,4.40,4.735,AM.liftDoor); C(-8.92,-8.68,2.04,2.06,4.28,4.52,AM.liftDoor,1,18);   // columna i ruixador
+    D(-8.90,-8.70,1.02,1.07,4.67,4.735,AM.liftDoor);
+    C(-8.10,-7.74,0,0.38,4.14,4.58,AM.wallIn,1.2); C(-8.11,-7.73,0.38,0.415,4.10,4.58,AM.wallIn);           // vàter
+    RB(-8.12,-7.72,0.41,0.80,4.54,4.73,AM.wallIn,0.015,0.008); C(-7.94,-7.90,0.80,0.808,4.61,4.65,AM.liftDoor,1,10);
+    RB(-7.45,-6.45,0.28,0.78,4.28,4.73,AM.shelf,0.01,0.005); D(-7.43,-6.47,0.525,0.533,4.272,4.28,AM.frame); D(-6.954,-6.946,0.30,0.76,4.272,4.28,AM.frame);
+    RB(-7.47,-6.43,0.78,0.83,4.26,4.73,AM.wallIn,0.012,0.006);
+    for(const x of [-7.2,-6.7]){
+      C(x-0.17,x+0.17,0.83,0.838,4.34,4.60,AM.tile,1,22); C(x-0.014,x+0.014,0.83,0.98,4.65,4.678,AM.liftDoor,1,8); D(x-0.01,x+0.01,0.955,0.975,4.54,4.67,AM.liftDoor);
+      for(const y of [0.42,0.66]) D(x-0.07,x+0.07,y,y+0.014,4.258,4.272,AM.liftDoor); }
+    D(-7.42,-6.48,1.02,1.72,4.725,4.735,AM.frame); D(-7.40,-6.50,1.04,1.70,4.717,4.725,AM.glassRail);           // mirall
+    RB(-6.24,-5.64,0.01,0.85,4.13,4.73,AM.wallIn,0.012,0.006); D(-6.22,-5.66,0.72,0.728,4.122,4.13,AM.frame);     // rentadora (60 × 60 × 85 cm)
+    for(const [r,z,m] of [[0.17,4.112,AM.liftDoor],[0.135,4.104,AM.frame]]){ const c=UXZ(u,-5.94,z), e=UXZ(u,-5.94,z+1), g=new THREE.CylinderGeometry(r,r,0.02,28); g.rotateX(Math.PI/2); g.rotateY(Math.atan2(e.x-c.x,e.z-c.z)); g.translate(c.x,y2+0.42,c.z); aGeo(g,m,o); }
+    for(let i=0;i<7;i++) D(-7.75,-7.25,0.75+i*0.14,0.775+i*0.14,3.035,3.055,AM.liftDoor);                          // tovalloler
+    for(const x of [-7.76,-7.26]) D(x,x+0.02,0.70,1.65,3.01,3.055,AM.liftDoor);
+    RB(-7.4,-6.5,0,0.015,3.45,4.0,AM.furn3,0.02,0.005);                                                          // catifa
+  };
+  /* armari de dues portes: front a z1 (face 'z', al llarg de x) o a x1 (face 'x', al llarg de z); s: sentit del front en z */
+  const wardrobe=(x0,x1,z0,z1,face,s=1)=>{
+    RB(x0,x1,0,2.1,z0,z1,AM.shelf,0.01,0.005);
+    if(face==='z'){ const f=s>0?z1:z0, m=(x0+x1)/2; D(m-0.004,m+0.004,0.04,2.06,f-0.004,f+0.004,AM.frame); for(const d of [-0.06,0.06]) D(m+d-0.008,m+d+0.008,0.9,1.2,Math.min(f,f+s*0.022),Math.max(f,f+s*0.022),AM.liftDoor); }
+    else { const m=(z0+z1)/2; D(x1-0.004,x1+0.004,0.04,2.06,m-0.004,m+0.004,AM.frame); for(const d of [-0.06,0.06]) D(x1,x1+0.022,0.9,1.2,m+d-0.008,m+d+0.008,AM.liftDoor); }
+  };
   // SALA: sofà de tres places (respatller cap a +z) davant de la TV, amb coixins arrodonits i potes còniques
   legs(-7.56,-6.04,1.04,1.96,0.11,AM.frame,0.034,1.35);
   RB(-7.6,-6.0,0.11,0.35,1.0,2.0,AM.furn2,0.03,0.018);
@@ -3444,7 +3476,7 @@ function buildFurniture(u){
         AM.coixiGos=new THREE.MeshStandardMaterial({color:0xffffff, map:src.material.map||null, roughness:0.9, metalness:0});
         AM.list.push(AM.coixiGos);
       }
-      const p0=UXZ(u,-6.56,1.38), pF=UXZ(u,-6.56,1.28), pC=UXZ(u,-6.80,1.38);
+      const p0=UXZ(u,-6.56+q,1.38), pF=UXZ(u,-6.56+q,1.28), pC=UXZ(u,-6.80+q,1.38);
       const fwd=pF.clone().sub(p0).normalize(), right=new THREE.Vector3().crossVectors(UP,fwd).normalize();
       const flip=right.dot(pC.clone().sub(p0))<0 ? Math.PI : 0;
       const M=new THREE.Matrix4().makeBasis(right,UP,fwd).setPosition(p0.x,y2+0.48,p0.z);
@@ -3491,6 +3523,7 @@ function buildFurniture(u){
   }
   buildFridgeCansAndDoor(u, y2, o);
   // BANY: plat de dutxa amb mampara, vàter i lavabo amb moble i mirall
+  if(cases){ q=0; bathC(); } else {
   RB(-7.72,-6.95,0,0.04,3.28,4.04,AM.wallIn,0.012,0.006); C(-7.36,-7.3,0.04,0.044,3.63,3.69,AM.frame,1,12);
   D(-7.7,-7.0,0.04,1.95,4.03,4.045,AM.glass); D(-7.7,-7.0,1.95,1.965,4.025,4.05,AM.liftDoor);
   D(-7.745,-7.72,0.95,1.95,3.65,3.67,AM.liftDoor); D(-7.745,-7.6,1.95,1.965,3.65,3.67,AM.liftDoor); C(-7.68,-7.52,1.93,1.95,3.58,3.74,AM.liftDoor,1,16);
@@ -3502,13 +3535,17 @@ function buildFurniture(u){
   RB(-6.92,-6.38,0.78,0.84,4.36,4.72,AM.wallIn,0.012,0.006); C(-6.8,-6.5,0.84,0.846,4.42,4.64,AM.tile,1,20);
   C(-6.665,-6.635,0.84,1.0,4.66,4.69,AM.liftDoor,1,8); D(-6.66,-6.64,0.97,0.99,4.58,4.68,AM.liftDoor);
   D(-6.86,-6.44,0.99,1.46,4.715,4.725,AM.frame); D(-6.85,-6.45,1.0,1.45,4.725,4.735,AM.glassRail);   // mirall emmarcat
+  }
   // DORMITORI 1: llit doble, tauleta de nit detallada, calaixera i escriptori de l'ordinador amb estructura metàl·lica i calaix
-  bed(-4.35,-2.45,2.95,4.35,'x0');
+  q=-HAB.dw; bed(-4.35,-2.45,2.95,4.35,'x0');
   nightstand(-4.35,-3.95,2.5,2.9,'+x'); lamp(-4.15,2.7,0.455);
+  q=0;
+  if(cases) wardrobe(-3.42,-2.24,4.12,4.73,'z',-1); else {
   legs(-3.47,-2.73,4.43,4.69,0.08,AM.frame,0.025,1.2);
   RB(-3.5,-2.7,0.08,0.73,4.4,4.72,AM.shelf,0.01,0.005); RB(-3.51,-2.69,0.73,0.755,4.39,4.73,AM.shelf,0.012,0.006);
   for(const y of [0.30,0.52]) D(-3.48,-2.72,y-0.004,y+0.004,4.394,4.4,AM.frame);
   for(const y of [0.19,0.41,0.63]) D(-3.17,-3.03,y-0.009,y+0.009,4.375,4.395,AM.liftDoor);
+  }
   /* escriptori de l'ordinador: sobre bisellat, bastidor metàl·lic fosc, potes fines i calaix esquerre (lliure a la dreta per a la torre) */
   RB(-3.3,-2.3,0.688,0.72,2.05,2.50,AM.furn,0.015,0.006);
   D(-3.26,-2.34,0.66,0.688,2.08,2.47,AM.frame);                                           // bastidor sota el taulell
@@ -3523,6 +3560,11 @@ function buildFurniture(u){
   // DORMITORI 2: llit (capçal a l'envà del dormitori 1) i tauleta de nit detallada
   bed(-3.55,-2.25,-0.35,1.55,'z1');
   nightstand(-4.05,-3.65,1.1,1.5,'-z'); lamp(-3.85,1.3,0.455);
+  if(cases){                                                                              // l'ample de més: armari i escriptori, a banda i banda de la porta
+    wardrobe(-5.44,-4.84,-2.12,-0.78,'x');
+    table(-5.43,-4.88,0.48,1.50,0.74,AM.furn,AM.frame); chair(-4.72,0.99,1,0,AM.furn2);
+    RB(-5.43,-5.22,1.25,1.27,0.55,1.45,AM.shelf,0.006,0.003);                               // prestatge
+  }
   RB(-3.0,-2.3,0,0.018,-3.3,-2.6,AM.furn3,0.02,0.006);                                    // estora del rebedor
   if(u.id==='2A'){
     table(-6.0,-5.0,-0.25,0.65,0.76,AM.furn,AM.frame); chair(-5.5,-0.52,0,-1,AM.furn); chair(-5.5,0.92,0,1,AM.furn);   // menjador

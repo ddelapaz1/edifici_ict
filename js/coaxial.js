@@ -38,8 +38,9 @@ const CXG={a0:-2.76, a1:-2.60, n0:-4.445, n1:-4.35};
 const CXP=[{el:'rpas', y0:2.17, y1:2.37}, {el:'rpc1', y0:2.41, y1:2.57}, {el:'rpc2', y0:2.60, y1:2.70}];
 const CXDIN=0.018;                       // tram de tub que entra dins de cada registre de pas
 
-/* envans interiors: [eix, inici, final, centre, portes [inici, final]]; gruix 10 cm, alçada 2,8 m, pas de porta 2,1 m */
-const ENVANS={t:0.05, H:2.8, cut:1.1, door:2.1, W:[
+/* xm: eix de l'envà principal; xr: cara interior de la façana del fons (el model de cases els desplaça, js/cases.js).
+   envans interiors: [eix, inici, final, centre, portes [inici, final]]; gruix 10 cm, alçada 2,8 m, pas de porta 2,1 m */
+const ENVANS={xm:-4.4, xr:-7.75, t:0.05, H:2.8, cut:1.1, door:2.1, W:[
   ['z',-4.75,4.75,-4.4,[[-3.6,-2.8],[-0.6,0.4],[1.75,2.45]]],
   ['x',-7.75,-4.4,-1.8,[[-5.6,-4.8]]],
   ['x',-4.4,-2.2,-2.2,[]],
@@ -49,7 +50,7 @@ const ENVANS={t:0.05, H:2.8, cut:1.1, door:2.1, W:[
 ]};
 /* volums massissos on pot anar un tub: mitgera, extradossat i envans amb llindes */
 function cxSolids(){
-  const S=[[-7.75,-2.2,0,ENVANS.H,-5,-4.75],[-4.4,XTR.x1,0,ENVANS.H,XTR.z0,XTR.z1]], t=ENVANS.t;
+  const S=[[ENVANS.xr,-2.2,0,ENVANS.H,-5,-4.75],[ENVANS.xm,XTR.x1,0,ENVANS.H,XTR.z0,XTR.z1]], t=ENVANS.t;
   const add=(ax,a,b,c,y0,y1)=>{ if(b-a>1e-6) S.push(ax==='x'?[a,b,y0,y1,c-t,c+t]:[c-t,c+t,y0,y1,a,b]); };
   for(const [ax,a0,a1,c,ds] of ENVANS.W){ let a=a0; for(const [p,q] of ds){ add(ax,a,p,c,0,ENVANS.H); add(ax,p,q,c,ENVANS.door,ENVANS.H); a=q; } add(ax,a,a1,c,0,ENVANS.H); }
   return S;

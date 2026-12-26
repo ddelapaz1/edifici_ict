@@ -205,8 +205,12 @@ después de `js/app.js` y **redefine funciones** (`buildArchitecture`, `buildLan
 - **Disposición** (`KC`): casas entre x = −20 y 20 (casa 1 a 4 de izquierda a derecha), fachadas en z = 0, calle hacia +z.
   Sótano entre x = −20 y el **tall transversal** (`KC.xc` = 26,5); rampa a la izquierda; RITU y torre a la derecha. El
   tall es la opción `S.cut` (las piezas con `cut:true/false` se muestran según el estado).
+- **Distribución**: casas de 10 × 7,5 m (`KC.D`). `cases.js` parte de la disposición A y desplaza el tabique principal 1,1 m (`HAB.dw`) y la sala,
+  la cocina y la fachada trasera 1,5 m (`HAB.db`); ajusta `ENVANS`, `XTR`, `CX`, `CXG` y `PPOS`. En el edificio `HAB` es 0. En `buildFurniture()`,
+  `q` es el desplazamiento de la estancia; el baño (`bathC`) y los armarios son propios de las casas.
+- **Piscinas** (`POOLS`, `buildPool()`): casas 1 y 4, semienterradas; el vaso baja solo a −0,80 porque debajo está el aparcamiento.
 - **Grupos girados** (`ROOT`/`withRoot()` de `app.js`): cada pareja de casas es un grupo `PG[i]` girado ±90° y, dentro,
-  las coordenadas son las de las viviendas A y D (o B y C) del edificio: `buildInterior(u)` funciona sin cambios.
+  las coordenadas son las de las viviendas A y D (o B y C) del edificio: `buildInterior(u)` sirve para los dos modelos.
   `UW(u,x,y,z)` convierte coordenadas de la disposición A a la escena; `UB` (redefinida) hace lo mismo con las cajas de
   tabiques y muebles.
 - **RITU**: es el RITS del edificio construido dentro del grupo `RITS_ROOT` (girado −90° y bajado 15 m); `RITSM` guarda su

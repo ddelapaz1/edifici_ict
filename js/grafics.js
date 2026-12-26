@@ -35,10 +35,10 @@ const GFX_ROOMS = MODEL==='cases' ? `
   float gfxRoom(vec3 p, out vec3 c, out float id){
     c=p; id=0.0;
     if(p.y<-0.15 && p.y>-3.05 && p.x>-20.0 && p.x<26.5 && p.z>-17.3 && p.z<0.0){ c=vec3((floor((p.x+19.5)/5.0)+0.5)*5.0-19.5,-0.5,p.z>-5.4?-2.6:p.z>-11.0?-8.2:-13.7); id=-1.0; return 1.0; }
-    if(p.y<-0.1 || p.y>2.8 || abs(p.x)>19.75 || p.z>-0.2 || p.z<-5.75) return 0.0;
+    if(p.y<-0.1 || p.y>2.8 || abs(p.x)>19.75 || p.z>-0.2 || p.z<-7.25) return 0.0;
     float h=floor(p.x/10.0), lx=p.x-h*10.0; if(mod(h,2.0)<0.5) lx=10.0-lx;
-    float a = lx<3.0 ? 1.5 : lx<6.6 ? 4.9 : 8.4;
-    c=vec3(mod(h,2.0)<0.5?h*10.0+10.0-a:h*10.0+a, 2.55, p.z>-2.4?-1.3:-4.2); id=h*7.0+a+c.z; return 1.0;
+    float fr=step(-3.5,p.z), a = fr>0.5 ? (lx<2.8 ? 1.5 : lx<6.6 ? 4.7 : 8.2) : (lx<3.2 ? 1.7 : lx<7.95 ? 5.6 : 8.8);
+    c=vec3(mod(h,2.0)<0.5?h*10.0+10.0-a:h*10.0+a, 2.55, fr>0.5?-1.85:-5.35); id=h*7.0+a+c.z; return 1.0;
   }
   vec3 gfxPost(vec3 p){ return vec3(clamp(floor((p.x+18.0)/13.0+0.5),0.0,3.0)*13.0-18.0, 4.30, 5.4); }` : `
   /* edifici: estances de cada habitatge (en coordenades de l'habitatge A reflectides), nucli, planta baixa i aparcament */

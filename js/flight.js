@@ -189,7 +189,7 @@ function queueFlightAim(){
 }
 function flightSelect(){
   const aim=FLIGHT.aim=readFlightAim();
-  if(aim?.id) select(aim.id);
+  if(aim?.id) select(clickDesel(aim.id)?null:aim.id);
   else if(!aim&&!Q.active) select(null);
   flightUI();
 }

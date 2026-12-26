@@ -1734,6 +1734,8 @@ function select(id, opts={}){
   if(id && opts.fromList && !EL[id].noModel) frameEl(id);
   if(id && Q.active) quizPick(id);
 }
+/* un segon clic sobre l'element seleccionat el deselecciona (al mode «Comprova», cada clic és una resposta) */
+function clickDesel(id){ return !!id && id===S.selected && !Q.active; }
 function relatedOf(id){
   const e=EL[id], s=new Set();
   for(const k of ['nets','canals','links','children']) for(const x of (e[k]||[])) if(EL[x]) s.add(x);
@@ -1835,7 +1837,8 @@ function singleAction(x,y){
   const id=pickAt(x,y), lh=leafAt(x,y);
   if(lh && lh.leaf && lh.leaf.arch && (!id || lh.dist < pickAt.dist-0.05)){ showLeafChip(lh.leaf); return; }
   hideLeafChip();
-  if(id){ if(NAV.on && !Q.active) navTo(id); else select(id); }
+  if(clickDesel(id)) select(null);
+  else if(id){ if(NAV.on && !Q.active) navTo(id); else select(id); }
   else if(!Q.active) select(null);
 }
 /* doble clic: obre o tanca la fulla que hi ha sota el cursor */
@@ -1878,9 +1881,9 @@ function setHover(id,x,y){
   if(!id){ tip.style.display='none'; cv.style.cursor='grab'; return; }
   cv.style.cursor='pointer';
   const r=$('#view3d').getBoundingClientRect(), e=EL[id], oid=e.openOf||id;
-  const act = NAV.on ? 'clic per apropar-t\'hi' : 'clic per seleccionar';
-  if(tip.dataset.id!==id || tip.dataset.nav!==String(NAV.on)){
-    tip.dataset.id=id; tip.dataset.nav=String(NAV.on);
+  const act = clickDesel(id) ? 'clic per deseleccionar' : NAV.on ? 'clic per apropar-t\'hi' : 'clic per seleccionar';
+  if(tip.dataset.id!==id || tip.dataset.act!==act){
+    tip.dataset.id=id; tip.dataset.act=act;
     tip.innerHTML=`${famIcon(e)} ${esc(e.sigla? e.sigla+' · ':'')}${esc(shortName(e))} <b>· ${act}${LEAF_OF[oid]?' · doble clic per obrir o tancar':''}</b>`;
   }
   tip.style.display='block';
@@ -2381,6 +2384,7 @@ function bindEvents(){
     if(!$('#eyePanel').classList.contains('hidden')||!$('#viewMenu').classList.contains('hidden')){ setPanel('eye',false); setPanel('views',false); return; }
     if(!$('#help').classList.contains('hidden')){ $('#help').classList.add('hidden'); return; }
     if(LEAFCHIP){ hideLeafChip(); return; }
+    if(S.selected){ select(null); return; }
     for(const w of ['left','right']) openDrawer(w,false); });
   $('#view3d').addEventListener('pointerdown',e=>{ if(e.target===renderer?.domElement && innerWidth<=760){ setPanel('eye',false); setPanel('views',false); } });
 }

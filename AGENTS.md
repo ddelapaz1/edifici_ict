@@ -152,6 +152,10 @@ Bloque «RENDIMENT» antes de `loop()` en `js/app.js`:
   no da para tanto, el radio se reduce y se anota en `BEND` (`__ICT.BEND` con `?debug`). Sin `R`, esquina Bézier
   (tubos y caminos antiguos). `pathSamples()` + `sweepGeo()` sustituyen a `TubeGeometry`: tramos rectos con dos anillos
   y arcos cada 7,5°.
+- Latiguillos y cables sueltos: `cable(…, {soft:[t0,t1]})` usa `softSamples()`, un spline de curvatura continua con las tangentes de los
+  extremos (nada de polilíneas con esquinas). En los demás cables, las esquinas sin radio propio se abren hasta `SOFTK` × `rb`.
+- ONT, router, televisor y PC: **conectores en la cara trasera**. En `buildInterior()`, `OP`/`RP` dan las bocas del ONT y del router; los
+  latiguillos bajan por la ranura entre la estantería y la pared, y ninguno debe atravesar un equipo.
 - Registro secundario: constantes `RSW`, `TAPR`, `RISE`, `CSEG`, `RSK`, `PT50` (ver comentario junto a `RSK`).
 - Canalización secundaria: tramo comunitario (4 × Ø25, `CSC`, `cscPath()`, `buildSecTrunk()`), registro de pas `RPS` y
   acceso a cada vivienda (3 × Ø25, `csPath()`). Desplazamiento de los cables en los tubos: `cscV()` (tramo comunitario) y
@@ -165,7 +169,7 @@ Bloque «RENDIMENT» antes de `loop()` en `js/app.js`:
   la consola. Si cambias tabiques, puertas (`ENVANS`) o tomas (`PPOS`), mira `__ICT.cxPlan().issues` y `__ICT.coaxReport()`.
 - **RS y RTR empotrados**: la tapa queda a ras de pared. RTR: trasdosado `XTR` (`buildPartitions()`). RS del edificio: cierre del patinillo
   (`BLD.pat.zf`) con dintel sobre el distribuidor para la canalización secundaria y el registro de paso (`buildResidentialFloor()`). RS de las
-  casas: trasdosado del muro delantero (`buildBasementC()`). Son translúcidos en la parte alta para ver los tubos.
+  casas: trasdosado del muro delantero (`buildBasementC()`); bajo el RITU, tabique técnico (`ENVT`) y cajón de techo (`CALX`). Son translúcidos en la parte alta para ver los tubos.
 - Tras tocar recorridos, comprueba `__ICT.BEND` y que no haya interpenetraciones (muestras en `G.cables[k].sm`, radio
   en `G.cables[k].r`).
 

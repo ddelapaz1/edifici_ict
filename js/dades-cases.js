@@ -27,7 +27,7 @@ Object.assign(CFG, {
    <li>Conjunt de 4 cases unifamiliars adossades (4 PAU) amb un <b>RITU</b>: recinte únic que reuneix la capçalera de RTV (funció de RITS) i els registres principals de fibra i de parells (funció de RITI). És una construcció a part, a l'extrem dret de la filera, amb la torre d'antenes al darrere.</li>
    <li>Entrada: operador → arqueta a la vorera → canalització externa (4 × Ø63) → punt d'entrada general al mur del soterrani → canalització d'enllaç inferior pel sostre del soterrani → registre d'enllaç, dins del RITU → registres principals.</li>
    <li>RTV: torre de 6 m amb antenes TDT, DAB i FM i parabòlica amb LNB doble → enllaç superior (2 × Ø40) → capçalera al RITU (centraleta programable o amplificadors monocanal) → dos coaxials de distribució.</li>
-   <li>Canalització principal: 5 tubs de Ø50 (RTV, fibra, parells, TBA i reserva) que baixen del RITU al soterrani i van pel sostre, arran del mur de davant, fins als dos registres secundaris (550 × 1000 × 150 mm), un sota cada mitgera de parella.</li>
+   <li>Canalització principal: 5 tubs de Ø50 (RTV, fibra, parells, TBA i reserva) que baixen del RITU al soterrani i van encastats, per sota del sostre, a l'extradossat del mur de davant fins als dos registres secundaris (550 × 1000 × 150 mm), un sota cada mitgera de parella.</li>
    <li>Registre secundari de cada parella: dos derivadors F 2D (un per cable de distribució, una derivació per casa; pèrdua de derivació de 16 dB al primer i 12 dB a l'últim, que tanca la línia amb càrregues), caixa de segregació de fibra i regleta de 10 parells (sangrat de la mànega de 25 parells).</li>
    <li>Canalització secundària: 3 tubs de Ø25 per casa (RTV; parells i fibra; TBA), del registre secundari al registre de terminació de xarxa (RTR), per dins de la mitgera.</li>
    <li>Dins de cada casa, la mateixa dotació i el mateix RTR que els habitatges de l'edifici: PAU de RTV, PAU de fibra, rosetes RJ45 amb multiplexor, PAU de TBA i preses a totes les estàncies.</li></ul>
@@ -81,7 +81,7 @@ Object.assign(EL.peg, {what:"És el passamurs per on la canalització externa tr
 Object.assign(EL.canal_enllac_inf, {floor:-1,
   what:"Són els quatre tubs de Ø63 mm que continuen des del punt d'entrada general, pel sostre del soterrani, i pugen dins del RITU fins al registre d'enllaç inferior. Travessen el mur apilats i pugen un darrere l'altre amb corbes paral·leles.",
   purpose:"Porta els cables d'alimentació dels operadors per dins de la zona comuna fins al recinte únic.",
-  where:"Soterrani: des del punt d'entrada general, arran del sostre, fins a sota del RITU; després travessen la llosa i entren al registre d'enllaç per sota.",
+  where:"Soterrani: des del punt d'entrada general, per dins d'un calaix d'obra al sostre, fins a sota del RITU; després travessen la llosa i entren al registre d'enllaç per sota.",
   connects:"Punt d'entrada general → registre d'enllaç inferior (dins del RITU) → registres principals.",
   example:"El tècnic estira el cable des de l'arqueta fins al registre d'enllaç del RITU sense entrar a l'aparcament."});
 Object.assign(EL.reg_enllac_inf, {name:"Registre d'enllaç inferior (450 × 450 × 120 mm)",
@@ -105,9 +105,9 @@ Object.assign(EL.pi_pt, {where:"Dins del registre principal de parells, al RITU.
 
 /* ---------------- canalització principal i distribució (soterrani) ---------------- */
 Object.assign(EL.canal_principal, {floor:-1, vertical:false,
-  what:"Són els cinc tubs de Ø50 mm que baixen del RITU al soterrani i van pel sostre, arran del mur de davant, fins als dos registres secundaris.",
+  what:"Són els cinc tubs de Ø50 mm que baixen del RITU al soterrani i van encastats, per sota del sostre, a l'extradossat del mur de davant fins als dos registres secundaris.",
   purpose:"Dona suport a les xarxes de distribució de tots els serveis. És l'«eix» comú del conjunt: en un edifici és vertical; aquí és gairebé tot horitzontal.",
-  where:"Sota el RITU baixen junts i, a la cota del sostre del soterrani, giren cap al mur i s'hi apilen (RTV a dalt). Continuen arran del mur fins al registre secundari 2 i, d'allà, fins al 1.",
+  where:"Sota el RITU baixen junts per dins d'un envà tècnic i, sota el sostre del soterrani, giren cap al mur i s'hi apilen (RTV a dalt). Continuen encastats a l'extradossat del mur fins al registre secundari 2 i, d'allà, fins al 1.",
   connects:"Cinc tubs de Ø50 mm (RD 346/2011, conjunts de fins a 10 PAU): RTV, parells, fibra òptica, coaxial de TBA i reserva. Al model, els de TBA i de reserva són buits.",
   example:"Entre el registre secundari 2 i l'1, pel tub de RTV hi passen els dos coaxials de distribució que ja han deixat senyal a les cases 3 i 4.",
   confusion:"La canalització principal és el conducte; la xarxa de distribució són els cables que hi ha a dins. Un tub buit continua sent canalització."});

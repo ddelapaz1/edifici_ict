@@ -118,6 +118,8 @@ function rectMinus(x0,x1,z0,z1,holes){
   return out;
 }
 /* ---------- soterrani: aparcament comunitari ---------- */
+/* envà tècnic sota el RITU [x0, x1, z del fons] i calaix del sostre [x0, x1, z del fons, cota de sota] */
+const ENVT=[24.04,24.24,-3.05], CALX=[ARQ.x-0.09,ARQ.x+0.09,-2.16,-0.75];
 const PARK={rowB:[-16.2,-11.2], aisle:[-11.2,-5.2], rowF:[-5.2,-0.2]};
 function buildBasementC(){
   const B=KC.bas, y=B.y, f=-1, o={floor:f}, x1=KC.xc, R=KC.ramp;
@@ -130,6 +132,14 @@ function buildBasementC(){
     aBoxB(xa,xb,y,yc,zf,-0.2,AM.concrete,g);
     wallOps(WB,'x',xa,xb,zf,zf+0.03,yc,-0.2,[1,2].map(i=>[RSX[i]-RSD.w/2,RSX[i]+RSD.w/2,0,-0.2-yc]),AM.ghost,gg);
     aBoxB(xa,xa+0.03,yc,-0.2,zf+0.03,-0.2,AM.ghost,gg); }
+  /* sota el RITU: envà tècnic amb els baixants i el gir dels tubs principals, i calaix d'obra al sostre amb els tubs de l'enllaç
+     inferior (del PEG al registre d'enllaç). Mateix criteri: translúcids on hi ha tubs */
+  { const g=Object.assign({exact:true},o), gg=Object.assign({noColl:true},g), t=0.03, yc=RSD.y-RSD.h/2, zf=-0.2-RSD.d, [xa,xb,za]=ENVT;
+    aBoxB(xa,xb,y,yc,za,zf,AM.concrete,g);
+    aBoxB(xa,xa+t,yc,-0.32,za,zf,AM.ghost,gg); aBoxB(xb-t,xb,yc,-0.32,za,zf,AM.ghost,gg); aBoxB(xa+t,xb-t,yc,-0.32,za,za+t,AM.ghost,gg);
+    const [ca,cb,cz,cy]=CALX;
+    aBoxB(ca,ca+t,cy,-0.32,cz,zf,AM.ghost,gg); aBoxB(cb-t,cb,cy,-0.32,cz,zf,AM.ghost,gg); aBoxB(ca+t,cb-t,cy,-0.32,cz,cz+t,AM.ghost,gg);
+    aBoxB(ca+t,cb-t,cy,cy+t,cz+t,zf,AM.ghost,gg); }
   aBoxB(B.x0,x1,y,-0.32,B.z0,B.z0+0.3,AM.concrete,o);                                            // fons
   aBoxB(B.x0,B.x0+0.3,y,-0.2,-12.4,-0.2,AM.concrete,o); aBoxB(B.x0,B.x0+0.3,y+2.3,-0.32,B.z0+0.3,-12.4,AM.concrete,o);
   aBoxB(x1-0.3,x1,y,-0.2,B.z0,B.z1,AM.concrete,{floor:f, cut:false});
@@ -139,10 +149,10 @@ function buildBasementC(){
   aBoxB(B.x0,x1,-0.32,-0.12,B.z0,-6,AM.slab,{ground:true, floor:0});                             // jardins posteriors i zona de la torre
   /* pilars sota les mitgeres */
   for(const x of [-10,0,10,20]) for(const z of [PARK.aisle[0],PARK.aisle[1]]) aBoxB(x-0.2,x+0.2,y,-0.32,z-0.2,z+0.2,AM.concrete,o);
-  /* places de 2,4 m entre pilars (crugies de 10 m): fila de davant (morro cap al mur) i fila del fons des de x = -10 */
+  /* places de 2,4 m entre pilars (crugies de 10 m): fila de davant (morro cap al mur; sense la plaça de l'envà tècnic) i fila del fons des de x = -10 */
   const L=(x0,x1,z0,z1)=>aBoxB(x0,x1,y,y+0.012,z0,z1,AM.line,o);
   const bays=[[-19.6,-10.2,4],[-9.8,-0.2,4],[0.2,9.8,4],[10.2,19.8,4],[20.2,25.0,2]], P=[];
-  for(const [a,b,k] of bays) for(let i=0;i<k;i++) for(const r of ['F','B']) if(r==='F' || a>-10) P.push([a+i*(b-a)/k, a+(i+1)*(b-a)/k, r]);
+  for(const [a,b,k] of bays) for(let i=0;i<k;i++) for(const r of ['F','B']) if(r==='F' ? !(a>20 && i) : a>-10) P.push([a+i*(b-a)/k, a+(i+1)*(b-a)/k, r]);
   let n=0;
   for(const [a,b,r] of P){ const [z0,z1]= r==='F' ? [PARK.rowF[0],PARK.rowF[1]-0.4] : [PARK.rowB[0]-0.6,PARK.rowB[1]];
     for(const xx of [a,b]) L(xx-0.05,xx+0.05,z0,z1);

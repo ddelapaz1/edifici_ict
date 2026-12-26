@@ -101,7 +101,8 @@ Bloque «RENDIMENT» antes de `loop()` en `js/app.js`:
   cámara. La mira sigue el centro óptico aunque un panel desplace la proyección; clic selecciona y E abre o cierra.
 
 - **Hojas (`regLeaf`)**, campos opcionales: `needs` (registro que debe estar abierto; si se cierra, la hoja también), `inner` + `shell`
-  (mallas que no se dibujan con la hoja cerrada) y `onMove(l)` (geometría que sigue a la hoja, como las fibras flexibles de las CTO).
+  (mallas que no se dibujan con la hoja cerrada), `shared` + `mate` (mallas que solo se ocultan si también está cerrada la hoja `mate`,
+  como los adaptadores SC/APC de las CTO) y `onMove(l)` (geometría que sigue a la hoja, como las fibras flexibles de las CTO).
 
 ### Motor gráfico (`js/grafics.js`)
 

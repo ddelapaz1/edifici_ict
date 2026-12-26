@@ -481,9 +481,11 @@ function ctoBox(k, y0, o){
     lm.material.transparent=true; lm.material.depthWrite=false; lm.material.alphaTest=0.01; lm.renderOrder=1;
     r.inner=inner(()=>{ rPlane(el,0.122,0.139,V((a+b)/2+0.006,h/2,-0.0036),V(0,0,-1),ctoTableTex(o.cells)); partsMesh(el,[pBox(a+0.012,a+0.028,h/2-0.008,h/2+0.008,-0.009,-0.003,GREY)]); });
   });
+  /* els adaptadors travessen el panell: es veuen des dels dos costats i només s'amaguen amb les dues tapes tancades */
+  withRoot(g,()=>{ const m=ictMesh(ctoAdapters(),0xFFFFFF,el,{std:{roughness:0.4,metalness:0,vertexColors:true}}); G.pick.push(m); m.userData.leafNear=LT.key;
+    RT.shared=[m]; RT.mate=LT; RT.onMove=l=>{ m.userData.leafNear=(l.cur>0.001?RT:LT).key; }; });   // doble clic: la tapa del costat obert
   RT.inner.push(...inner(()=>withRoot(g,()=>{
     rPlane(el,0.138,0.172,V(xh+t+0.0003,0.09,0.072),V(1,0,0),ctoNumTex()).material.alphaTest=0.5;
-    const m=ictMesh(ctoAdapters(),0xFFFFFF,el,{std:{roughness:0.4,metalness:0,vertexColors:true}}); G.pick.push(m); m.userData.leafNear=RT.key;
     /* anelles guia al fons */
     const p=[]; for(const y of [0.05,0.12]) p.push(pBox(0.398,0.400,y-0.006,y+0.006,t,0.030,CTO_WRAP),pBox(0.428,0.430,y-0.006,y+0.006,t,0.030,CTO_WRAP),pBox(0.398,0.411,y-0.006,y+0.006,0.028,0.030,CTO_WRAP),pBox(0.417,0.430,y-0.006,y+0.006,0.028,0.030,CTO_WRAP)); partsMesh(el,p);
   })));
@@ -2484,7 +2486,8 @@ function cullBegin(){
   if(!OCC.cs) occBoxes(); occAssign();
   for(const c of OCC.cs) if(occClosed(c)) for(const m of c.items) if(m.visible){ m.visible=false; HID.push(m); }
   /* interior de les CTO amb la tapa tancada */
-  for(const l of LEAVES) if(l.inner && l.cur<0.001 && l.shell.visible && l.shell.material.opacity>=1) for(const m of l.inner) if(m.visible){ m.visible=false; HID.push(m); }
+  const shut=l=>l.cur<0.001 && l.shell.visible && l.shell.material.opacity>=1, hide=a=>{ for(const m of a) if(m.visible){ m.visible=false; HID.push(m); } };
+  for(const l of LEAVES) if(l.inner && shut(l)){ hide(l.inner); if(l.shared && shut(l.mate)) hide(l.shared); }
   scene.updateMatrixWorld();   // el renderer no ho torna a fer (matrixWorldAutoUpdate=false)
   const cp=camera.position, k=(VIEW_H||renderer.domElement.clientHeight)/2/Math.tan(camera.fov*Math.PI/360), sel=S.selected;
   for(let i=0;i<SMALL_MESHES.length;i++){

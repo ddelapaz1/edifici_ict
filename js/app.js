@@ -6,6 +6,7 @@ const $ = s => document.querySelector(s);
 const $$ = s => Array.from(document.querySelectorAll(s));
 const V = (x,y,z) => new THREE.Vector3(x,y,z);
 const yb = f => 3*f;
+const DYR = yb(ROOF)-15;   // desplaçament de la coberta (RITS i antenes) respecte de l'edifici de quatre plantes, amb què es van dibuixar
 
 /* ---------- Estat de la interfície ---------- */
 const S0 = () => ({learn:'free', mode:'oberta', floor:CFG.floor0, unitSide:CFG.side0, layers:{facana:true,estructura:true,recintes:true,registres:true,canalitzacions:true,xarxes:true,punts:true,equips:true,etiquetes:true},
@@ -93,6 +94,13 @@ const CBL={
 /* tipus de cable de cada tram (per la clau); els coaxials sempre RG-6 */
 const CBL_KEY=[[/^xd_pt/,'pt50'],[/^xal_pt/,'ptAlim'],[/^xs_pt/,'pt2'],[/^xi_dat/,'cat6'],[/^(patch_(pau|rtr|eth|ret)|pc_patch)/,'catPatch'],
   [/^xd_fo/,'foDist'],[/^xal_fo/,'foAlim'],[/^(xs_fo|xi_fo)/,'foAcom'],[/^(patch_fo|pi_fo_l)/,'foPatch']];
+/* l'edifici configurable: mànega de parells i cable de fibra segons els PAU (Ø de 25, 75 i 100 parells i de 96 fibres, aproximats;
+   radi 10 × Ø) i, amb la fibra en estrella, un cable d'escomesa per habitatge a la vertical */
+if(MODEL==='edifici'){
+  const d={25:0.0108, 50:0.0144, 75:0.017, 100:0.0195}[CONF.pt]; CBL.pt50={d, rb:d*10};
+  if(CONF.fib===96) CBL.foDist={d:0.010, rb:0.10};
+  if(CONF.star) CBL_KEY.unshift([/^xd_fo/,'foAcom']);
+}
 function cableKind(key,tech){ for(const [re,k] of CBL_KEY) if(re.test(key)) return k; if(tech==='coax') return 'rg6'; throw new Error('Tipus de cable desconegut: '+key); }
 
 /* arc de circumferència 3D: centre c, a = vector del centre a l'inici, b = tangent inicial (|a| = |b| = radi) */
@@ -328,9 +336,14 @@ const CTO_FO = (()=>{
   return {x0, W, h, D, zb, xp, ops, outY0, out, row, col, py, pz, mouth, mate};
 })();
 /* línies d'alta: [operador, port del repartidor, índex de l'habitatge a UNITS]. Cada habitatge té 2 fibres al panell de sortida
-   (ports 2i+1 i 2i+2: a l'edifici, una fila per planta). El port de l'operador és a la mateixa columna que el de sortida, i així
+   (ports 2i+1 i 2i+2; amb més de 23 habitatges, només un: FPU). El port de l'operador és a la mateixa columna que el de sortida, i així
    cada latiguillo va en un pla vertical propi i no se'n creua cap. */
-const ctoLines = () => MODEL==='cases' ? [[0,3,1],[0,7,3],[1,1,0]] : [[0,1,4],[0,5,10],[0,3,13],[1,1,0],[1,7,7]];
+const ctoLines = () => { if(MODEL==='cases') return [[0,3,1],[0,7,3],[1,1,0]]; if(CONF.N===16) return [[0,1,4],[0,5,10],[0,3,13],[1,1,0],[1,7,7]];
+  /* altres mides: tres altes del primer operador i dues del segon, repartides per l'edifici i en columnes diferents */
+  const L=[], used=new Set(), cols=[new Set(),new Set()], n=UNITS.length;
+  for(const [op,k0,max] of [[0,0.3,3],[1,0,2]]) for(let j=0,c=0;j<n&&c<max;j++){ const ui=(Math.floor(k0*n)+j*(n>6?5:1))%n, p=(FPU*ui)%8+1;
+    if(used.has(ui)||cols[op].has(p)) continue; used.add(ui); cols[op].add(p); L.push([op,p,ui]); c++; }
+  return L; };
 const CTOG={};   // grups de les CTO: out, op0, op1
 let LASER_TEX=null;
 function laserTex(){ return canvasTex(128,112,(g,w,hh)=>{ g.clearRect(0,0,w,hh);
@@ -414,7 +427,7 @@ function ctoBox(k, y0, o){
     const gland=(pos,dir,r=0.008)=>{ rHex(el,r+0.004,0.006,pos.clone().addScaledVector(dir,0.003),dir,0xC9CED2,'plastic'); rCyl(el,r,0.016,pos.clone().addScaledVector(dir,0.012),dir,DARK,'rubber',{r2:r*0.75}); };
     for(const z of [0.028,0.054]) gland(V(0,0.065,z),V(-1,0,0));
     gland(V(0,0.125,0.041),V(-1,0,0),0.006);
-    if(o.top) gland(V(0.06,h,0.040),UP,0.007);
+    if(o.top) gland(V(0.06,h,0.040),UP,o.gr||0.007);
   });
   /* ---- tapa esquerra: s'abat cap endavant amb les safates ---- */
   const door=(x,label,key,kind,open,f)=>{ const piv=new THREE.Group(); piv.position.set(x,0,zp); g.add(piv); const r={}; withRoot(piv,()=>f(r)); return {key:`cto:${k}:${key}`, of:el, needs:'rp_fo', label, piv, kind, base:0, open, shell:r.shell, inner:r.inner}; };
@@ -494,15 +507,15 @@ function ctoBox(k, y0, o){
 function buildRITIFibre(){
   const K=CTO_FO, L=ctoLines(), lbl=u=>MODEL==='cases'?`casa|${u.n}`:u.name.replace(' ','|');
   /* CTO de sortida: les 48 fibres del cable de distribució (6 tubs × 8), 2 per habitatge i la resta, usos comuns i reserva */
-  const co={}; UNITS.forEach((u,i)=>{ co[2*i+1]=co[2*i+2]=lbl(u); }); for(let p=2*UNITS.length+1;p<=48;p++) co[p]=p<=2*UNITS.length+2?'usos|com.':'res.';
-  ctoBox('out',K.outY0,{num:'SORTIDA', tag:0x2F6FDE, top:true, n:48, trays:4, cells:co, cel:'xd_fo', cr:CBL.foDist.d/2,
+  const co={}; UNITS.forEach((u,i)=>{ for(let k=1;k<=FPU;k++) co[FPU*i+k]=lbl(u); }); for(let p=FPU*UNITS.length+1;p<=48;p++) co[p]=p<=FPU*UNITS.length+2?'usos|com.':'res.';
+  ctoBox('out',K.outY0,{num:'SORTIDA', tag:0x2F6FDE, top:true, n:48, trays:4, cells:co, cel:'xd_fo', cr:MODEL==='edifici'&&CONF.star?STARF.r*0.8:CBL.foDist.d/2, gr:MODEL==='edifici'&&CONF.star?STARF.r:0,
     cable:[[0.06,K.h+0.02,0.040],[0.06,0.128,0.040]], clamp:[[0.06,0.145,0.040],'y'], strip:[[0.06,0.130,0.040],[0.06,0.070,0.042]], tubes:FO12.slice(0,4)});
   /* CTO d'operador: cable de 24 fibres → 24 pigtails (files 1–3); les files 4–6 queden de reserva */
   K.ops.forEach((op,i)=>{ const c={}; for(const [oi,p,ui] of L) if(oi===i) c[p]=lbl(UNITS[ui]);
     ctoBox('op'+i,op.y0,{num:op.num, tag:0xE07B24, n:24, trays:2, cells:c, cel:'xal_fo', cr:CBL.foAlim.d/2,
       cable:[[-0.02,0.065,op.z],[0.05,0.065,op.z]], clamp:[[0.030,0.065,op.z],'x'], strip:[[0.049,0.065,op.z],[0.105,0.060,op.z+0.004]], tubes:FO12.slice(0,2)}); });
   /* latiguillos: del port del repartidor de l'operador al port de sortida de l'habitatge; tots dos extrems, amb connector SC/APC */
-  L.forEach(([oi,p,ui],n)=>{ const op=K.ops[oi], q=2*ui+1, z=K.zb+K.pz(p), R=0.02, xe=K.x0+K.mate, D=V(1,0,0);
+  L.forEach(([oi,p,ui],n)=>{ const op=K.ops[oi], q=FPU*ui+1, z=K.zb+K.pz(p), R=0.02, xe=K.x0+K.mate, D=V(1,0,0);
     const a=scPlug('pi_fo',V(xe,op.y0+K.py(p),z),D,UP), b=scPlug('pi_fo',V(xe,K.outY0+K.py(q),z),D,UP);
     const xo=K.x0+0.376, xr=K.x0+0.476+0.010*oi, yl=op.y0-0.034, yt=K.outY0-0.042+0.014*oi, xi=K.x0+0.376+0.014*oi;
     cable(`pi_fo_l${n}`,'pi_fo',[a,[xo,a[1],z,R],[xo,yl,z,R],[xr,yl,z,R],[xr,yt,z,R],[xi,yt,z,R],[xi,b[1],z,R],b],{tram:'usr',tech:'fo'}); });
@@ -551,6 +564,11 @@ function wire(el, pts, color, r=CBL.pair.d/2){ return ictMesh(tubeGeo(P(pts),r,6
 /* regletes d'entrada i de sortida, rètols i ponts [regleta d'entrada, parell, regleta de sortida, parell] (el model de cases ho canvia) */
 const KRP={nin:8, nout:5, lin:['OPERADOR','entrada · 80 parells'], lout:['EDIFICI','sortida · 50 parells'],
   J:[[0,2,0,1],[1,5,0,4],[2,1,1,3],[3,7,2,2],[4,3,3,6],[5,8,1,8],[6,4,2,7]]};
+if(MODEL==='edifici' && CONF.N!==16){
+  Object.assign(KRP,{nin:CONF.nin, nout:CONF.nout, lin:['OPERADOR',`entrada · ${CONF.nin*10} parells`], lout:['EDIFICI',`sortida · ${CONF.pt} parells`]});
+  const n=Math.min(7,UNITS.length);   // fins a set línies d'alta, del parell de la planta de cada habitatge (CONF.ppf per planta)
+  KRP.J=Array.from({length:n},(_,i)=>{ const u=UNITS[Math.floor(i*UNITS.length/n)], q=CONF.ppf*(u.f-1)+2*SIDES.indexOf(u.s); return [Math.floor(i*CONF.nin/n),[2,5,1,7,3,8,4][i],Math.floor(q/10),q%10+1]; });
+}
 function buildRITIPairs(){
   const el='pi_pt', zf=KRI.zb+KR.d;
   const yl=kroneColumn(el,KRI.xl,KRI.yTop,KRP.nin,KRP.lin);
@@ -609,26 +627,26 @@ function buildPairRiser(){
   const D=CBL.pt50, r=D.d/2, {x,z,xp,zp,w0,w1}=PT50, el='xd_pt', e=EL[el];
   /* RITI: surt de la columna de sortida, va per la safata i s'alinea amb el tub de parells (Ø50) abans d'entrar-hi a 2,20 m;
      als registres secundaris torna a l'eix del tub abans de sortir per dalt (y+2,65) */
-  const pts=[[3.212,1.60,-4.705],[3.212,2.036,-4.67],[x+0.40,2.036,-4.67],[x,2.036,z]];
-  for(const f of [1,2,3,4]){ const y=yb(f);
-    pts.push([x,y+1.40,z],[xp,y+1.68,zp]);
-    if(f<4) pts.push([xp,y+2.34,zp],[x,y+2.58,z]); else pts.push([xp,y+2.20,zp]);
+  const pts=[[3.212,1.60,-4.705],[3.212,2.036,-4.66],[x+0.40,2.036,-4.66],[x,2.036,z]];
+  for(const f of FLOORS){ const y=yb(f);
+    pts.push([x,y+1.40,z],[xp,y+(D.rb>0.18?1.66:1.68),zp]);   // la de 100 parells fa la corba més ampla: comença abans per deixar recta la finestra
+    if(f<NF) pts.push([xp,y+2.34,zp],[x,y+2.58,z]); else pts.push([xp,y+2.20,zp]);
   }
   const Sm=pathSamples(polyCurve(P(pts),0,D.rb,{key:'xd_pt',rb:D.rb}));
   const sAt=yy=>{ for(let i=1;i<Sm.P.length;i++){ const a=Sm.P[i-1], b=Sm.P[i];
       if(Math.abs(a.x-xp)<1e-4 && Math.abs(b.x-xp)<1e-4 && (a.y-yy)*(b.y-yy)<=0) return Sm.L[i-1]+(yy-a.y)/(b.y-a.y)*(Sm.L[i]-Sm.L[i-1]); }
     throw new Error('finestra del sangrat fora del tram recte'); };
-  const cut=[1,2,3,4].map(f=>[sAt(yb(f)+w0),sAt(yb(f)+w1)]), Lt=Sm.L[Sm.L.length-1];
+  const cut=FLOORS.map(f=>[sAt(yb(f)+w0),sAt(yb(f)+w1)]), Lt=Sm.L[Sm.L.length-1];
   cableFromSamples('xd_pt_0',el,sliceSamples(Sm,0,cut[0][0]),r,{from:'pi_pt', to:'rs_1', via:'canal_principal'});
-  for(const f of [1,2,3]) cableFromSamples(`xd_pt_${f}`,el,sliceSamples(Sm,cut[f-1][1],cut[f][0]),r,{from:`rs_${f}`, to:`rs_${f+1}`, via:'canal_principal'});
-  /* final de la mànega a la 4a planta, amb caputxó termoretràctil */
-  const Se=sliceSamples(Sm,cut[3][1],Lt), base={cableLike:true, tram:e.tram, tech:e.tech, svc:e.svc};
+  for(const f of FLOORS.slice(0,-1)) cableFromSamples(`xd_pt_${f}`,el,sliceSamples(Sm,cut[f-1][1],cut[f][0]),r,{from:`rs_${f}`, to:`rs_${f+1}`, via:'canal_principal'});
+  /* final de la mànega a la darrera planta, amb caputxó termoretràctil */
+  const Se=sliceSamples(Sm,cut[NF-1][1],Lt), base={cableLike:true, tram:e.tram, tech:e.tech, svc:e.svc};
   const me=ictMesh(sweepGeo(Se,r,10,0,Math.PI*2,null,true),cableColor(e.tram,e.tech,REAL.pt50),el,Object.assign({real:REAL.pt50},base)); addProxy(me,sweepGeo(Se,0.02,4));
   const pe=Se.P[Se.P.length-1]; iCyl('xd_pt',r+0.0012,0.03,pe.x,pe.y-0.012,pe.z,0x2A2D31,'y',{pick:false});
-  for(const f of [1,2,3,4]){ pairWindow(f,Sm,cut[f-1][0],cut[f-1][1]);
+  for(const f of FLOORS){ pairWindow(f,Sm,cut[f-1][0],cut[f-1][1]);
     /* brides de subjecció a la placa del fons */
     const y=yb(f), cl=[], t=0.0013, Rb=r+t/2, M=new THREE.Matrix4();
-    for(const yy of (f<4?[2.05,2.25]:[2.05])){
+    for(const yy of (f<NF?[2.05,2.25]:[2.05])){
       const band=new THREE.TorusGeometry(Rb,t/2+0.0004,6,16,Math.PI); band.rotateX(Math.PI/2);   // mitja anella per davant
       cl.push([band,M.clone().makeTranslation(xp,y+yy,zp),0xE6E6E2]);
       for(const s of [-1,1]) cl.push([new THREE.BoxGeometry(0.008,0.012,0.0025),M.clone().makeTranslation(xp+s*(Rb+0.004),y+yy,-4.7235),0xE6E6E2]);
@@ -653,10 +671,10 @@ function pairWindow(f, Sm, s0, s1){
   ictMesh(mergeParts(core),0xFFFFFF,el,Object.assign({real:0xFFFFFF, vcol:true, std:{roughness:0.5,metalness:0,vertexColors:true}},base));
   /* 10 parells extrets: surten per l'obertura, van en cinta horitzontal (el primer a dalt) i pugen a la regleta per sota */
   const conds=[]; let mid=null;
-  for(let p=1;p<=10;p++){
-    const n=10*(f-1)+p, ox=(p-5.5)*0.0009, yl=y+1.86+(10-p)*0.003, kx=krX(RSK.x,p), zl=-4.686;
+  for(let p=1;p<=CONF.ppf;p++){
+    const n=CONF.ppf*(f-1)+p, ox=(p-5.5)*0.0009, yl=y+1.86+(10-p)*0.003, kx=krX(RSK.x,p), zl=-4.686;
     const path=polyCurve(P([[xp+ox,y+w0+0.015,zp+0.0058],[xp+ox,yl,zp+0.0058],[xp+ox,yl,zl],[kx,yl,zl],[kx,y+RSK.y-KR.h/2,zl]]),0,CBL.pair.rb,{key:`xd_pt_s${f}`,rb:CBL.pair.rb});
-    const Sd=denseSamples(path,0.0025); conds.push(...twistedPair(Sd,pairCols(n))); if(p===5) mid=Sd;
+    const Sd=denseSamples(path,0.0025); conds.push(...twistedPair(Sd,pairCols(n))); if(p===Math.min(5,CONF.ppf)) mid=Sd;
   }
   const pm=ictMesh(mergeParts(conds),0xFFFFFF,el,{cable:`xd_pt_s${f}`, tram:e.tram, tech:e.tech, svc:e.svc, real:0xFFFFFF, vcol:true, std:{roughness:0.5,metalness:0,vertexColors:true}});
   addProxy(pm,sweepGeo(mid,0.012,4));
@@ -668,6 +686,8 @@ function pairWindow(f, Sm, s0, s1){
    =================================================================== */
 /* canalització principal (RD 346/2011): 6 tubs de Ø50 mm — RTV, 2 de coaxial (TBA), fibra, parells i reserva */
 const RX={rtv:0.55, tba1:0.675, fo:0.80, tba2:0.925, pt:1.05, res:1.175}, RZ=-4.56, RPR=0.025;
+/* edifici configurable: 5 tubs fins a 10 PAU, 6 fins a 20, 7 fins a 30 i 8 (mínim del càlcul específic) amb més */
+if(MODEL==='edifici'){ if(CONF.tubs!==6) delete RX.tba2; if(CONF.tubs>6) Object.assign(RX,{pt2:0.925, res2:1.30}); if(CONF.tubs>7) RX.res3=1.425; }
 const DER={a:0.48, b:0.68}; // derivadors dins del registre secundari (el «a», separat de la paret esquerra perquè els coaxials hi girin amb radi ≥ 33 mm)
 const DPX={in:-0.0426, t1:-0.0256, t2:-0.0086, t3:0.0084, t4:0.0254, out:0.0424};   // ports F del derivador (reserva sense model glTF)
 let TAPTX={};
@@ -688,6 +708,13 @@ const TAPR={a:{t1:{lane:1.43,col:0.388}, t2:{lane:1.42,col:0.3795}, t3:{lane:1.2
             b:{t1:{lane:1.41,col:0.371}, t2:{lane:1.40,col:0.3625}, t3:{lane:1.305,col:1.521}, t4:{lane:1.315,col:1.5125}}};
 const RISE={a:[RX.rtv-0.008,RZ], b:[RX.rtv+0.008,RZ], fo:[RX.fo,RZ]};   // posició (x, z) dels baixants dins dels tubs (Ø50)
 const CSEG={x:0.95, y:1.5, z:-4.685, gz:-4.66, xf:0.86, gx:{A:0.91, D:0.94, C:1.00, B:1.03}};   // caixa de segregació (a la placa) i premsaestopes
+/* fibra en estrella: un cable d'escomesa per habitatge, junts en un feix hexagonal a l'eix del tub de fibra. pos[id]: [dx, dz] de cada
+   cable dins del feix; r: radi del feix. Els de les plantes baixes van al davant, perquè en surten primer i no creuen els altres. */
+const STARF=(()=>{ if(MODEL!=='edifici'||!CONF.star) return null; const s=0.0043, P=[];
+  for(let i=-4;i<=4;i++) for(let j=-4;j<=4;j++) P.push([s*(i+j/2),s*j*Math.sqrt(3)/2]);
+  P.sort((a,b)=>Math.hypot(...a)-Math.hypot(...b)); const Q=P.slice(0,UNITS.length), r=Math.hypot(...Q[Q.length-1])+CBL.foAcom.d/2;
+  Q.sort((a,b)=>Math.abs(a[1]-b[1])>1e-6?b[1]-a[1]:a[0]-b[0]);
+  const U=[...UNITS].sort((a,b)=>a.f-b.f||CSEG.gx[a.s]-CSEG.gx[b.s]); return {r, pos:Object.fromEntries(U.map((u,i)=>[u.id,Q[i]]))}; })();
 const RCS=0.10;   // radi de corba dels tubs de la canalització secundària (i dels cables que hi van a dins)
 const RPW=0.085;  // registre de presa: caixa de 85 × 85 mm centrada a 35 cm del terra (la BAT de 80 × 80 mm la tapa)
 const DINS=0.025; // tram de tub que entra dins d'un registre o recinte (en surt el cable), per veure per on arriba
@@ -708,7 +735,7 @@ function buildICT(){
   /* RD 346/2011: externa, 4 tubs de Ø63 mm; enllaç inferior, el mateix nombre (Ø40–63 segons els cables: aquí Ø63 per
      l'alimentació de parells, Ø18 mm i radi de corba de 18 cm). Un tub per cable: fibra (2 operadors), parells i reserva.
      Cada cable va per l'eix del seu tub amb el mateix radi de corba (RAL), de manera que no en surt a les cantonades. */
-  const RAL=0.25, ALX={fo2:-0.105, fo:-0.035, pt:0.035, res:0.105}, alInf=dx=>[[ax+dx,-0.5,5.0],[ax+dx,-0.5,4.62,RAL]];
+  const RAL=0.25, ALX=CONF.ext===5?{fo2:-0.14, fo:-0.07, pt:0, res:0.07, res2:0.14}:{fo2:-0.105, fo:-0.035, pt:0.035, res:0.105}, alInf=dx=>[[ax+dx,-0.5,5.0],[ax+dx,-0.5,4.62,RAL]];
   const alUp=dx=>[[ax+dx,2.55,4.62,RAL],[ax+dx,2.55,-3.48+dx,RAL]];
   for(const dx of Object.values(ALX)){
     /* les boques entren uns 2,5 cm dins de l'arqueta, del registre d'enllaç i del RITI (DINS) */
@@ -734,14 +761,20 @@ function buildICT(){
   /* --- RITI: registres principals i punts d'interconnexió --- */
   regBox('rp_fo',0.75,1.0,0.3,2.05,1.45,-4.6,C.reg,C.regLid);   // les CTO del punt d'interconnexió òptic es construeixen a buildRITIFibre()
   regBox('rp_pt',0.6,1.0,0.3,2.95,1.45,-4.6,C.reg,C.regLid);
-  buildEnclosures(); buildRITS(); buildRITIFibre(); buildRITIPairs();
-  /* --- Canalització principal: 6 tubs de Ø50 mm, interromputs pels registres secundaris --- */
+  buildEnclosures();
+  if(DYR){ RITS_ROOT=new THREE.Group(); RITS_ROOT.position.y=DYR; scene.add(RITS_ROOT); RITS_ROOT.updateMatrixWorld(true); RITSM.copy(RITS_ROOT.matrixWorld); }
+  withRoot(RITS_ROOT,buildRITS); buildRITIFibre(); buildRITIPairs();
+  /* --- Canalització principal: tubs de Ø50 mm (RX), interromputs pels registres secundaris --- */
   /* cada tram entra DINS dins dels registres secundaris (parets de 25 mm a y+0,95 i y+2,65) */
-  const breaks=[[2.2,3.975+DINS],[5.625-DINS,6.975+DINS],[8.625-DINS,9.975+DINS],[11.625-DINS,12.975+DINS],[14.625-DINS,14.96]];
+  const breaks=[[2.2,3.975+DINS],...FLOORS.map(f=>[yb(f)+2.625-DINS, f<NF?yb(f+1)+0.975+DINS:yb(ROOF)-0.04])];
   for(const [k,x] of Object.entries(RX)) for(const [y0,y1] of breaks)
     tube('canal_principal',[[x,y0,RZ],[x,y1,RZ]],RPR,{tubeSvc:k.replace(/\d/,''), mouth:2});
   /* --- Registres secundaris --- */
-  for(const f of [1,2,3,4]){
+  /* càrrega de 75 Ω en una femella lliure del derivador (final de línia i derivacions sense habitatge) */
+  const derLoad=(f,c,port,y)=>{ const q=modelPoint('deriv',port), x=DER[c]+(q?q.x:DPX[port]), el=`deriv_${f}`;
+    if(MODELS.carrega?.scene){ const mc=placeModel('carrega',el,x,y+1.523,-4.706,{},[Math.PI,0,0]); if(mc[0]) addProxy(mc[0],new THREE.BoxGeometry(0.024,0.036,0.024).translate(x,y+1.509,-4.706)); }
+    else iCyl(el,0.006,0.02,x,y+1.513,-4.706,0x222222,'y',{pick:false}); };
+  for(const f of FLOORS){
     const y=yb(f);
     regBox(`rs_${f}`,1.3,1.7,0.4,0.95,y+1.8,-4.55,C.reg,C.regLid);
     buildSecTrunk(f,C);
@@ -754,22 +787,13 @@ function buildICT(){
           tm.material.transparent=true; tm.material.depthWrite=false; tm.material.alphaTest=0.01; tm.renderOrder=1; }
         const pg=new THREE.BoxGeometry(0.14,0.12,0.08); pg.translate(DER[c],y+1.55,-4.706);
         addProxy(ms[0],pg);
-        if(f===1){
-          if(MODELS.carrega?.scene){
-            const mc=placeModel('carrega','deriv_1',DER[c]+0.0424,y+1.523,-4.706,{},[Math.PI,0,0]);
-            if(mc[0]) addProxy(mc[0],new THREE.BoxGeometry(0.024,0.036,0.024).translate(DER[c]+0.0424,y+1.509,-4.706));
-          } else {
-            iCyl('deriv_1',0.006,0.02,DER[c]+DPX.out,y+1.513,-4.706,0x222222,'y',{pick:false});
-          }
-        }
       } else {
         iBox(`deriv_${f}`,0.109,0.054,0.018,DER[c],y+1.55,-4.706,0xD7DCE2);                            // reserva: 109 × 54 × 18 mm
-        if(f===1) iCyl('deriv_1',0.006,0.02,DER[c]+DPX.out,y+1.513,-4.706,0x222222,'y',{pick:false});
       }
       /* connectors F dels cables (la femella del port és al model del derivador); DERPORT: on comença cada cable */
       const ports=DERPORT[`${f}${c}`]={}, us={t1:'A',t2:'D',t3:'C',t4:'B'};
       for(const name of ['in','out','t1','t2','t3','t4']){
-        if(name==='out' && f===1) continue; // càrrega terminal en lloc de cable
+        if((name==='out' && f===1) || (us[name] && !SIDES.includes(us[name]))){ derLoad(f,c,name,y); continue; }   // càrrega en lloc de cable
         const mp=modelPoint('deriv',name), q=mp||{x:DPX[name], y:-0.0267, z:0.009};
         const tip=V(DER[c]+q.x,y+1.55+q.y,-4.715+q.z), dir=V(0,-1,0);
         const el=us[name]?`xs_rtv_${f}${us[name]}`:'xd_rtv';
@@ -777,12 +801,13 @@ function buildICT(){
       }
     }
     /* caixa de segregació de fibra a la placa del fons; premsaestopes: distribució per sota i per dalt, escomeses per dalt */
+    if(!CONF.star){
     iBox(`cseg_${f}`,0.22,0.34,0.08,CSEG.x,y+CSEG.y,CSEG.z,0xF2F2F2);
     iBox(`cseg_${f}`,0.16,0.06,0.02,CSEG.x,y+CSEG.y+0.06,CSEG.z+0.045,0x0AA5C2,{pick:false});
     { const gl=[], cy=new THREE.CylinderGeometry(0.0065,0.0065,0.012,12), M=(x,yy)=>new THREE.Matrix4().makeTranslation(x,yy,CSEG.gz);
-      for(const x of [CSEG.xf,...Object.values(CSEG.gx)]) gl.push([cy,M(x,y+CSEG.y+0.176),0x3A3F45]);
+      for(const x of [CSEG.xf,...SIDES.map(k=>CSEG.gx[k])]) gl.push([cy,M(x,y+CSEG.y+0.176),0x3A3F45]);
       gl.push([cy,M(CSEG.xf,y+CSEG.y-0.176),0x3A3F45]);
-      ictMesh(mergeParts(gl),0xFFFFFF,`cseg_${f}`,{std:{roughness:0.8,metalness:0,vertexColors:true}}); }
+      ictMesh(mergeParts(gl),0xFFFFFF,`cseg_${f}`,{std:{roughness:0.8,metalness:0,vertexColors:true}}); } }
     /* punt de distribució de parells: regleta Krone de 10 parells sobre placa (entrada per sota des del sangrat, sortida per dalt) */
     rBox(`bucle_${f}`,RSK.x-0.085,RSK.x+0.085,y+RSK.y-0.04,y+RSK.y+0.04,-4.725,-4.715,0xB9BEC2,'galv',{pick:true});
     kroneModule(`bucle_${f}`,RSK.x,y+RSK.y,-4.715);
@@ -799,17 +824,22 @@ function buildICT(){
     return [p,[x,yl,RSW.zP],[x,yl,tz],...(d<1e-3?[]:d<0.07?[[tx,yl-0.12,tz]]:[[tx,yl,tz]])]; };
   for(const c of ['a','b']){
     const [tx,tz]=RISE[c];
-    cable(`xd_rtv_${c}_4`,'xd_rtv',[RITS_EXIT[c],[tx,14.80,tz],...inRS(c,12)],{from:'cap_mix', to:'deriv_4', via:'canal_principal'});
-    for(const f of [3,2,1]) cable(`xd_rtv_${c}_${f}`,'xd_rtv',[...outRS(c,yb(f+1)),...inRS(c,yb(f))],{from:`deriv_${f+1}`, to:`deriv_${f}`, via:'canal_principal'});
+    cable(`xd_rtv_${c}_${NF}`,'xd_rtv',[ritsW(RITS_EXIT[c].clone()),[tx,yb(ROOF)-0.2,tz],...inRS(c,yb(NF))],{from:'cap_mix', to:`deriv_${NF}`, via:'canal_principal'});
+    for(const f of FLOORS.slice(0,-1).reverse()) cable(`xd_rtv_${c}_${f}`,'xd_rtv',[...outRS(c,yb(f+1)),...inRS(c,yb(f))],{from:`deriv_${f+1}`, to:`deriv_${f}`, via:'canal_principal'});
   }
   /* --- Xarxa de distribució de fibra (de baix a dalt): entra i surt de la caixa de segregació pels premsaestopes;
          a sobre de la caixa es desplaça a x = 0,80 arran de placa, per darrere dels carrils de dispersió --- */
   const [fx,fz]=RISE.fo, gz=CSEG.gz, xf=CSEG.xf;
   const foIn = y => [[fx,y+1.02,fz],[xf,y+1.22,gz],[xf,y+CSEG.y-0.17,gz]];
   const foOut= y => [[xf,y+CSEG.y+0.17,gz],[xf,y+1.74,gz],[fx,y+1.86,-4.70],[fx,y+2.42,-4.70],[fx,y+2.54,fz]];
-  const go=CTO_FO.out;
-  cable('xd_fo_0','xd_fo',[go,[go[0],2.03,go[2]],[fx,2.03,fz],...foIn(3)],{from:'pi_fo', to:'cseg_1', via:'canal_principal'});
-  for(const f of [1,2,3]) cable(`xd_fo_${f}`,'xd_fo',[...foOut(yb(f)),...foIn(yb(f+1))],{from:`cseg_${f}`, to:`cseg_${f+1}`, via:'canal_principal'});
+  /* a la safata del RITI la fibra passa per sobre de la mànega de parells i arran de placa fins que aquesta ja ha pujat (x = 1,05) */
+  const go=CTO_FO.out, ysf=2.036+CBL.pt50.d/2+0.002+(CONF.star?STARF.r:CBL.foDist.d/2), xsf=fx+0.30;
+  if(CONF.star) for(const u of UNITS){ const [dx,dz]=STARF.pos[u.id], yt=ysf+dx, z=go[2]+dz, R=0.06;   // tots els cables fan el mateix camí, desplaçat
+    cable(`xd_fo_${u.id}`,'xd_fo',[[go[0]+dx,go[1],z],[go[0]+dx,yt,z,R],[xsf+dx,yt,z,R],[fx+dx,yt,fz+dz,R],[fx+dx,yb(u.f)+1.10,fz+dz]],{from:'pi_fo', to:`rs_${u.f}`, via:'canal_principal'}); }
+  else {
+  cable('xd_fo_0','xd_fo',[go,[go[0],ysf,go[2]],[xsf,ysf,go[2]],[fx,ysf,fz],...foIn(3)],{from:'pi_fo', to:'cseg_1', via:'canal_principal'});
+  for(const f of FLOORS.slice(0,-1)) cable(`xd_fo_${f}`,'xd_fo',[...foOut(yb(f)),...foIn(yb(f+1))],{from:`cseg_${f}`, to:`cseg_${f+1}`, via:'canal_principal'});
+  }
 
   /* --- Per habitatge --- */
   for(const u of UNITS) buildUnit(u, C);
@@ -836,7 +866,7 @@ const cscV = (u,s,up) => { const vx=mx(u,ZM(u)?s:-s); return [vx, up?s:-s, XS(u)
 const cscW = (u,up) => { const a=up?0.004:-0.004; return [0, a, ZM(u)?-a:a]; };
 function buildSecTrunk(f, C){
   const y=yb(f);
-  for(const [R,k] of [[-1,'e'],[1,'d']]){
+  for(const [R,k] of [[-1,'e'],[1,'d']]){ if(!EL[`csc_${f}${k}`]) continue;   // costat sense habitatges
     for(const t of Object.keys(CSC)) tube(`csc_${f}${k}`,cscPath(R,y,t),CSR,{tubeSvc:t, R:RCS, mouth:2});
     /* registre de pas: caixa amb tapa cap al distribuïdor (−x a la dreta, +x a l'esquerra) */
     const el=`rps_${f}${k}`, yc=y+RPS.y, h=RPS.w, w=RPS.w, d=RPS.d, t=0.02, xc=R*RPS.x;
@@ -912,9 +942,12 @@ function buildUnit(u, C){
      del costat del tub, amb un passacables de goma */
   { const gx=CSEG.gx[u.s], w=cscW(u,true), v=cscV(u,0.004,ZM(u)), tp=csPath(u,y,1.52), zt=CSC.fo.z+v[2], H=y+CSC.fo.h+v[1], dz=Math.abs(zt-CSEG.gz), E=tp[tp.length-1][1]+w[1];
     const pf=pauFoPos(u), ed=pf.at('entrada_d'), ee=pf.at('entrada_e'), en=Math.abs(ed.x-X(-2.96))<Math.abs(ee.x-X(-2.96))?ed:ee, out=Math.sign(X(-2.96)-en.x);
+    /* en estrella no hi ha caixa: el cable surt del feix de la vertical, avança fins a la z del tub i puja */
+    const sp=CONF.star&&STARF?STARF.pos[id]:null, st=sp ? (([x,z])=>[[x,y+1.10,z],[x,y+1.18,z],[gx,y+1.45,zt]])([RISE.fo[0]+sp[0],RISE.fo[1]+sp[1]])
+      : [[gx,y+CSEG.y+0.17,CSEG.gz],[gx,y+1.72,CSEG.gz],[gx,y+1.72+dz,zt]];
     rCyl(`pau_fo_${id}`,0.0036,0.003,V(en.x+out*0.001,en.y,en.z),V(1,0,0),0x2A2D31,'rubber',{r2:0.0036});
-    cable(`xs_fo_${id}`, `xs_fo_${id}`, [[gx,y+CSEG.y+0.17,CSEG.gz],[gx,y+1.72,CSEG.gz],[gx,y+1.72+dz,zt],[gx,H,zt],...viaRPS('fo',v,tp,w),pastMouth(accIn(tp,w),0.055),
-      [X(-2.96),E,en.z],[X(-2.96),en.y,en.z],[en.x-out*0.008,en.y,en.z]], {tram:'disp',tech:'fo',svc:'fo',from:`cseg_${u.f}`, to:`pau_fo_${id}`, via:`cs_${id}`}); }
+    cable(`xs_fo_${id}`, `xs_fo_${id}`, [...st,[gx,H,zt],...viaRPS('fo',v,tp,w),pastMouth(accIn(tp,w),0.055),
+      [X(-2.96),E,en.z],[X(-2.96),en.y,en.z],[en.x-out*0.008,en.y,en.z]], {tram:'disp',tech:'fo',svc:'fo',from:sp?`rs_${u.f}`:`cseg_${u.f}`, to:`pau_fo_${id}`, via:`cs_${id}`}); }
   /* parells: escomesa de 2 parells des de la sortida (part de dalt) de la regleta; la del D passa per darrere de les del
      C i el B, i la del B per sobre de la columna del C */
   { const kx=krX(RSK.x,2*'ABCD'.indexOf(u.s)+1.5), w=cscW(u,false), v=cscV(u,0.004,(R<0)===ZM(u)), tp=csPath(u,y,1.52), zt=CSC.pt.z+v[2], H=y+CSC.pt.h+v[1], E=tp[tp.length-1][1]+w[1];
@@ -1631,14 +1664,16 @@ function renderSelGlow(){
 /* ===================================================================
    CÀMERA
    =================================================================== */
+/* vista de conjunt pensada per a quatre plantes: amb una altra alçada, el centre puja o baixa i la distància s'hi adapta */
+const viewH = v => { if(DYR){ const d=v.p.clone().sub(v.t).multiplyScalar(1+0.10*(NF-4)); v.t.y+=DYR/2; v.p.copy(v.t).add(d); } return v; };
 const VIEWS = {
-  start:   ()=>(camera&&camera.aspect<1 ? {p:V(10,16,46+30*(1-camera.aspect)), t:V(-0.5,9.0,-5)} : {p:V(12,15,39), t:V(-0.5,9.2,-5)}),
-  building:()=>({p:V(30,19,34), t:V(-0.5,9.6,-5)}),
+  start:   ()=>viewH(camera&&camera.aspect<1 ? {p:V(10,16,46+30*(1-camera.aspect)), t:V(-0.5,9.0,-5)} : {p:V(12,15,39), t:V(-0.5,9.2,-5)}),
+  building:()=>viewH({p:V(30,19,34), t:V(-0.5,9.6,-5)}),
   entry:   ()=>({p:V(4.9,1.75,3.9), t:V(1.4,1.05,-2.6)}),
-  roof:    ()=>({p:V(7.5,25.5,10.5), t:V(-2.6,18.4,-4)}),
+  roof:    ()=>({p:V(7.5,25.5+DYR,10.5), t:V(-2.6,18.4+DYR,-4)}),
   basement:()=>({p:V(6,13,15), t:V(2.2,-3,-9)}),
   floor:   ()=>{ const f=S.floor, y=yb(f);
-    if(f===5) return {p:V(9,22.5,10), t:V(-0.5,16.2,-3)};
+    if(f===ROOF) return {p:V(9,22.5+DYR,10), t:V(-0.5,16.2+DYR,-3)};
     if(f===-1) return VIEWS.basement();
     return {p:V(4,y+12,12.5), t:V(0,y+0.4,-5)}; },
   ritsElec:()=>({p:ritsW(V(1.25,17.55,-3.05)), t:ritsW(V(3.25,16.35,-3.35))}),
@@ -1661,7 +1696,7 @@ function setView(name, opt={}){
   if(name==='ritsIn'){ ritsInterior(); return; }
   if(name==='complet'){ S.mode='oberta'; S.layers.facana=true; S.layers.estructura=true; syncControls(); applyVisibility(); name='building'; }
   else if(name==='oberta'){ S.mode='oberta'; S.layers.facana=false; S.layers.estructura=true; syncControls(); applyVisibility(); name='building'; }
-  else if(name==='basement'||name==='ground'||/^f[1-4]$/.test(name)){ S.floor = name==='basement'?-1 : name==='ground'?0 : +name[1]; S.mode='planta'; syncControls(); applyVisibility(); name='floor'; }
+  else if(name==='basement'||name==='ground'||/^f[1-8]$/.test(name)){ S.floor = name==='basement'?-1 : name==='ground'?0 : +name[1]; S.mode='planta'; syncControls(); applyVisibility(); name='floor'; }
   else if(name==='roof'){ if(S.mode==='planta'||S.mode==='habitatge') S.mode='oberta'; syncControls(); applyVisibility(); }
   if(name==='home'){
     if(!curUnit()){ S.floor=CFG.floor0; S.unitSide=CFG.side0; }
@@ -1681,9 +1716,9 @@ function frameEl(id){
   const c=b.getCenter(new THREE.Vector3()), sz=b.getSize(new THREE.Vector3());
   const r=Math.max(sz.length()/2,0.35);
   const e=EL[id];
-  let elev = e?.rs ? 0.12 : (e.floor>=1&&e.floor<=4&&S.mode!=='habitatge') ? 0.28 : S.mode==='habitatge' ? 0.85 : 0.5;
+  let elev = e?.rs ? 0.12 : (e.floor>=1&&e.floor<=NF&&S.mode!=='habitatge') ? 0.28 : S.mode==='habitatge' ? 0.85 : 0.5;
   if(e.vertical) elev=0.15;
-  const back = CFG.backOf ? CFG.backOf(e,c) : e.unit ? ZM(UNIT(e.unit)) : (c.z<-5.0 && c.y<15 && c.y>-0.5);
+  const back = CFG.backOf ? CFG.backOf(e,c) : e.unit ? ZM(UNIT(e.unit)) : (c.z<-5.0 && c.y<yb(ROOF) && c.y>-0.5);
   let dir=V(THREE.MathUtils.clamp(c.x/9,-0.55,0.55), elev, back ? -1 : 1).normalize();   // habitatges C i D: des de la façana posterior
   let dist=THREE.MathUtils.clamp((r*2.6+(e?.rs?0.35:1.1))/visFrac(), (e?.rs?0.75:1.8), 45);
   const cl=c.clone().applyMatrix4(RITSI.copy(RITSM).invert());   // centre en coordenades del RITS
@@ -1990,7 +2025,7 @@ const esc = s => String(s).replace(/[&<>"]/g, c=>({'&':'&amp;','<':'&lt;','>':'&
 /* text normalitzat per a la cerca: minúscules i sense accents ni punt volat (accés = acces, instal·lació = instalacio) */
 const norm = s => String(s).normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[·.]/g,'').toLowerCase();
 const famOpen = {xarxa:true, canal:true, recinte:true, punt:true};
-function listOrder(e){ return (e.floor==null? (e.noModel?9:0.5) : e.floor===5? -1 : e.floor) * 100 + (e.unit?50:0); }
+function listOrder(e){ return (e.floor==null? (e.noModel?9:0.5) : e.floor===ROOF? -1 : e.floor) * 100 + (e.unit?50:0); }
 function renderList(){
   const q=norm(($('#search').value||'').trim()), fl=$('#fltFloor').value;
   const box=$('#list'); let h='';
@@ -2022,7 +2057,7 @@ function renderInfo(){
   const box=$('#infoPanel'), id=S.selected;
   if(!id){
     box.innerHTML = Q.active ? '' : `<div class="card"><h2>Benvingut/da</h2>
-    ${CFG.welcome || `<p>Aquest model mostra la <b>ICT</b> (infraestructura comuna de telecomunicacions) d'un edifici amb soterrani d'aparcament, planta baixa amb vestíbul i botiga, i quatre plantes amb quatre habitatges per planta (A, B, C i D: 16 habitatges).</p>`}
+    ${CFG.welcome || `<p>Aquest model mostra la <b>ICT</b> (infraestructura comuna de telecomunicacions) d'un edifici amb soterrani d'aparcament, planta baixa amb vestíbul i botiga, i ${NUMF[NF]} plantes amb ${nHab('un habitatge','# habitatges')} per planta (${llista(SIDES)}: ${CONF.N} habitatges)${TERR.length?' i terrassa comunitària':''}. La distribució de fibra és en <b>${CONF.star?'estrella':'arbre-branca'}</b>. Pots canviar-ho amb el botó <b>Configura</b>.</p>`}
     <p><b>Com començar:</b></p><ol class="small"><li>Fes clic en un element de l'escena: se selecciona i la càmera s'hi apropa. El botó <b>◀</b> torna a la vista anterior.</li><li>Fes <b>doble clic</b> en una porta, un armari o una tapa per obrir-la; torna-hi a fer doble clic per tancar-la.</li><li>Amb la <b>barra de baix</b> canvies el mode de visualització, actives el senyal i tries l'hora del dia; a <b>Capes</b> tries què es veu i hi tens la llegenda de colors; amb <b>Vistes</b> vas a una planta, a ${MODEL==='cases'?'una casa':'un habitatge'} o a l'interior del ${CFG.rits}.</li><li>Quan acabis d'explorar, posa't a prova amb <b>Comprova què has après</b>.</li></ol>
     <p class="small muted">Famílies: 〰 xarxes (cables) · ◯ canalitzacions (tubs) · ▣ recintes i registres (locals i caixes) · ● punts de connexió i equips.</p></div>`;
     return;
@@ -2305,9 +2340,9 @@ function buildStaticUI(){
   $('#conceptsBody').innerHTML=CONCEPTS.map(([t,x])=>`<div class="concept"><h3>${esc(t)}</h3><p style="margin:2px 0">${x}</p></div>`).join('');
   $('#aboutBody').innerHTML=`<h3>Simplificacions i limitacions</h3><ul>${SIMPLIFICATIONS.map(s=>`<li>${esc(s)}</li>`).join('')}</ul>
    ${CFG.about ?? `<h3>Configuració representada</h3><ul><li>RTV: torre de 6 m amb tres tirants i màstil amb antenes TDT, DAB i FM; parabòlica offset amb LNB doble (es pot amagar) → cinc coaxials independents per l\'enllaç superior → capçalera al RITS amb dos amplificadors de FI i mesclador (cable 1: terrestre + SAT A; cable 2: terrestre + SAT B) → dos cables de distribució en arbre-branca amb derivadors a cada registre secundari → dos cables de dispersió (blanc i negre) fins al PAU + repartidor (2 entrades F, una carregada; 4 sortides) → xarxa interior en estrella.</li>
-   <li>Fibra òptica: operador → arqueta → canalització externa → punt d'entrada general → enllaç inferior → registre principal òptic (punt d'interconnexió) → cable multifibra de distribució → caixa de segregació amb empalmaments a cada planta → escomesa → roseta òptica (PAU) → fibra interior → presa òptica de la sala d'estar → ONT i encaminador (equips de l'usuari) → retorn per la BAT RJ45 doble fins al registre de terminació de xarxa → xarxa interior de parells trenats.</li>
+   <li>Fibra òptica: operador → arqueta → canalització externa → punt d'entrada general → enllaç inferior → registre principal òptic (punt d'interconnexió) → ${CONF.star?'un cable de dues fibres per habitatge, en estrella, que passa pels registres secundaris sense empalmaments':'cable multifibra de distribució → caixa de segregació amb empalmaments a cada planta → escomesa'} → roseta òptica (PAU) → fibra interior → presa òptica de la sala d'estar → ONT i encaminador (equips de l'usuari) → retorn per la BAT RJ45 doble fins al registre de terminació de xarxa → xarxa interior de parells trenats.</li>
    <li>Preses de cada habitatge (dotació mínima): 4 de RTV, 6 registres de parells trenats (BAT doble a la sala i al dormitori 1), 2 coaxials de TBA (sala i dormitori 1), 1 de fibra òptica a la sala i 1 registre configurable al rebedor. El bany no en té.</li>
-   <li>Parells (STDP): mànega de l'operador → 8 regletes Krone d'entrada → ponts → 5 regletes de sortida → mànega de 50 parells (37 línies × 1,2) → sangrat de 10 parells a cada planta → regleta del registre secundari (8 parells connectats, 2 lliures) → escomesa de 2 parells → dues rosetes RJ45 al PAU.</li></ul>
+   <li>Parells (STDP): mànega de l'operador → ${CONF.nin} regletes Krone d'entrada → ponts → ${CONF.nout} regletes de sortida → mànega de ${CONF.pt} parells (${CONF.lin} línies × 1,2) → sangrat de ${CONF.ppf} parells a cada planta → regleta del registre secundari (${2*CONF.nh} parells connectats, ${PT_FREE} ${PT_FREE===1?'lliure':'lliures'}) → escomesa de 2 parells → dues rosetes RJ45 al PAU.</li></ul>
    <h3>Fonts tècniques</h3><ul><li>Reial decret 346/2011, d'11 de març, Reglament regulador de les infraestructures comunes de telecomunicacions (text consolidat, BOE-A-2011-5834): annex I (RTV), annex II (telefonia i banda ampla) i annex III (canalitzacions, recintes i elements complementaris; apartat 5.13 en la redacció de l'Ordre ECE/983/2019). <a href="https://www.boe.es/buscar/act.php?id=BOE-A-2011-5834" target="_blank" rel="noopener">boe.es</a></li></ul>
    <h3>Fonts dels models del RITS</h3><ul class="small">
     <li>Televes AVANT 12 PRO SAT, ref. 532204: 4 entrades VHF+UHF, 1 d'FM i 1 de satèl·lit (FI, guany 41 dB, alimentació de l'LNB); sortida TV (només terrestre) i sortida TV+SAT. <a href="https://www.televes.com/es/532204-central-programable-avant-12-pro-sat-para-terrestre-satelite-32-filtros-digitales-y-programacion-automatica-avanzada-mediante-asuite-bluetoothr.html" target="_blank" rel="noopener">televes.com</a></li>
@@ -2315,7 +2350,7 @@ function buildStaticUI(){
     <li>Mescladors Televes 740710 (TERR + SAT A + SAT B → OUT A i OUT B) i 745210 (MATV + FI → 1 sortida). <a href="https://www.televes.com/es/740710-mezclador-de-se-al-terrestre-y-2-satelites-3-entradas-matv-fi-fi.html" target="_blank" rel="noopener">televes.com</a></li>
     <li>Televes filtre LTE/5G 403201, càrregues 4061 (amb bloqueig de CC) i 4058, adaptador F‑F 4173, connector F roscat 417101 (perfil del plànol CAD07190354 i fotos de referència), cables T100 (exterior PE negre i interior PVC blanc). <a href="https://www.televes.com" target="_blank" rel="noopener">televes.com</a></li>
     <li>Recinte (porta, safata, alimentació elèctrica, il·luminació, ventilació, placa i anell de terra): RD 346/2011, annex III, apartats 5.5 i 7.1. El model en fa una representació orientativa; no n'acredita el compliment.</li></ul>
-   <h3>L'edifici del model</h3><p class="small">Edifici plurifamiliar entre mitgeres amb nucli central d'escala i ascensor: soterrani d'aparcament (16 places, rampa de vehicles, trasters i vestíbul d'independència), planta baixa (vestíbul, local de serveis, RITI i una botiga), quatre plantes amb quatre habitatges (A–D) al voltant d'un distribuïdor comú i coberta transitable amb el RITS i les antenes. Les dimensions (forjats de 3 m entre plantes, escala de dos trams amb esglaons de 17 × 28 cm, portes de 0,9 m, cabina d'ascensor d'uns 1,4 × 1,9 m) són plausibles però <b>no constitueixen un projecte arquitectònic</b> ni acrediten el compliment del CTE (DB-SUA, DB-SI) ni de la normativa d'accessibilitat.</p>
+   <h3>L'edifici del model</h3><p class="small">Edifici plurifamiliar entre mitgeres amb nucli central d'escala i ascensor: soterrani d'aparcament (16 places, rampa de vehicles, trasters i vestíbul d'independència), planta baixa (vestíbul, local de serveis, RITI i una botiga), ${NUMF[NF]} plantes amb ${nHab('un habitatge (A)','# habitatges ('+llista(SIDES)+')')}${TERR.length?' i terrassa comunitària':''} al voltant d'un distribuïdor comú i coberta transitable amb el RITS i les antenes. Les dimensions (forjats de 3 m entre plantes, escala de dos trams amb esglaons de 17 × 28 cm, portes de 0,9 m, cabina d'ascensor d'uns 1,4 × 1,9 m) són plausibles però <b>no constitueixen un projecte arquitectònic</b> ni acrediten el compliment del CTE (DB-SUA, DB-SI) ni de la normativa d'accessibilitat.</p>
    <ul class="small"><li>Tipologies generals d'habitatge plurifamiliar amb nucli central i distribuïdor (manuals de projecte i exemples docents d'arquitectura); dimensions d'escales i passos de referència del CTE DB-SUA 1 (consulta orientativa). <a href="https://www.codigotecnico.org" target="_blank" rel="noopener">codigotecnico.org</a></li></ul>
 `}
    <h3>Tecnologia</h3><p class="small">Pàgina web estàtica amb Three.js r160 inclòs (sense connexió a internet). Els models glTF dels equips es carreguen si la pàgina se serveix des d'un servidor web; si no, se'n mostra una versió simplificada.</p>`;
@@ -2422,7 +2457,7 @@ function initGL(){
   camera=new THREE.PerspectiveCamera(42,1,0.01,3200);
   gfxInit(); renderer.setPixelRatio(gfxPixelRatio());   // cel, sol, ombres i postprocés: js/grafics.js
   controls=new OrbitControls(camera, renderer.domElement);
-  controls.enableDamping=true; controls.dampingFactor=0.12; controls.minDistance=0.06; controls.maxDistance=80; controls.zoomToCursor=true; controls.zoomSpeed=1.1; controls.rotateSpeed=0.8;
+  controls.enableDamping=true; controls.dampingFactor=0.12; controls.minDistance=0.06; controls.maxDistance=80+2*Math.max(0,DYR); controls.zoomToCursor=true; controls.zoomSpeed=1.1; controls.rotateSpeed=0.8;
   controls.maxPolarAngle=Math.PI*0.495; controls.screenSpacePanning=true;
   controls.addEventListener('change',()=>{ const t=controls.target, K=CFG.clamp; t.x=THREE.MathUtils.clamp(t.x,...K.x); t.y=THREE.MathUtils.clamp(t.y,...K.y); t.z=THREE.MathUtils.clamp(t.z,...K.z); invalidate(); });
   controls.addEventListener('start',()=>{ camAnim=null; });
@@ -2542,7 +2577,7 @@ function loop(now){
 /* =====================================================================
    ARQUITECTURA DE L'EDIFICI
    Soterrani (aparcament), planta baixa (vestíbul, RITI, local de serveis,
-   botiga), quatre plantes amb quatre habitatges (A, B, C, D) i coberta.
+   botiga), de dues a vuit plantes amb un a quatre habitatges (A, B, C, D; CONF, a dades.js) i coberta.
    Coordenades: x (amplada) -8..8, z (fondària) -15..5 (façana principal a z=5).
    Els habitatges es defineixen en coordenades de l'habitatge A i es reflecteixen:
    B (x → -x), D (z → -10-z) i C (x → -x, z → -10-z).
@@ -2554,7 +2589,8 @@ const BLD = {x0:-8, x1:8, z0:-15, z1:5, H:2.8,
   pat:{x0:-0.2, x1:1.64, z0:-5.25, z1:-4.75, zf:-4.35},
   well:{x0:-2, x1:2, z0:-15, z1:-8},
   bas:{x0:-8, x1:12.4, z0:-22, z1:5, ramp:{x0:8.3, x1:12.1, z0:-12, z1:5}}};
-CFG.flightArea=()=>({...BLD.bas,bottom:yb(-1),roof:yb(5)});
+if(MODEL==='edifici' && DYR>0) CFG.shadowC=[0,4+DYR/2,-5];
+CFG.flightArea=()=>({...BLD.bas,bottom:yb(-1),roof:yb(ROOF)});
 const XS = u => (u.s==='A'||u.s==='D') ? 1 : -1;
 const ZM = u => (u.s==='C'||u.s==='D');
 const SZ = u => ZM(u) ? -1 : 1;
@@ -2628,6 +2664,7 @@ function archMats(){
   AM.glass=archGlass(0x6E8C9C,0.26); AM.glassRail=archGlass(0x9CC0CC,0.20);
   AM.ghost=L(0xF6F3EE,{transparent:true, opacity:0.16, depthWrite:false});   // part alta dels envans
   AM.frame=K(0x3F444A,0.45,0.55); AM.rail=K(0x5B6168,0.38,0.8); AM.stair=L(0xCFCAC2); AM.stairEdge=L(0xB2ABA0); AM.furn=F(0xCBB391,'wood'); AM.furn2=F(0x8FA9C0,'fabric'); AM.furn2b=F(0xB4C7D7,'fabric'); AM.furn3=L(0x6C8C5B,{roughness:0.9});
+  AM.hedge=F(0x5F8A4A,'hedge');
   AM.ground=F(0xB2C59C,'grass'); AM.side=F(0xCFCCC6,'pavers'); AM.street=F(0x8E9196,'asphalt'); AM.soil=F(0x8B6B4A,'asphalt'); AM.found=F(0xB8B2A8,'concrete');
   AM.park=F(0x9EA2A6,'concrete'); AM.line=L(0xF4F4F0); AM.lineY=L(0xE8C547); AM.concrete=F(0xB7B5B0,'concrete'); AM.door=F(0x9A7A58,'wood'); AM.doorM=K(0x8E979F,0.5,0.5); AM.liftDoor=K(0xB9C0C6,0.34,0.85);
   AM.car1=L(0x3F6FB5); AM.car2=L(0xB8433A); AM.car3=L(0xD9D9D4); AM.car4=L(0x3E4348); AM.tyre=L(0x222222,{roughness:0.95});
@@ -2647,7 +2684,7 @@ function archMats(){
   }
   AM.monkiCan=new THREE.MeshStandardMaterial({color:0xffffff, map:canTex, roughness:0.32, metalness:0.28});
   AM.ref=new THREE.LineBasicMaterial({color:0x5D6B7A});
-  AM.list=[AM.wall,AM.wallIn,AM.facade,AM.facade2,AM.slab,AM.roof,AM.edge,AM.plinth,AM.frame,AM.rail,AM.stair,AM.stairEdge,AM.furn,AM.furn2,AM.furn2b,AM.furn3,AM.found,AM.park,AM.concrete,AM.door,AM.doorM,AM.liftDoor,AM.shop,AM.shelf,AM.tile,AM.lobby,AM.shopFloor,AM.car1,AM.car2,AM.car3,AM.car4,AM.tyre,AM.carV,AM.line,AM.lineY,AM.awning,AM.fridgeLight,AM.monkiCan];
+  AM.list=[AM.hedge,AM.wall,AM.wallIn,AM.facade,AM.facade2,AM.slab,AM.roof,AM.edge,AM.plinth,AM.frame,AM.rail,AM.stair,AM.stairEdge,AM.furn,AM.furn2,AM.furn2b,AM.furn3,AM.found,AM.park,AM.concrete,AM.door,AM.doorM,AM.liftDoor,AM.shop,AM.shelf,AM.tile,AM.lobby,AM.shopFloor,AM.car1,AM.car2,AM.car3,AM.car4,AM.tyre,AM.carV,AM.line,AM.lineY,AM.awning,AM.fridgeLight,AM.monkiCan];
 }
 
 /* ---------- cua de caixes d'arquitectura: es fusionen per material i etiquetes ---------- */
@@ -2967,7 +3004,7 @@ function finalizeLids(){
    =================================================================== */
 function buildArchitecture(){
   buildGround(); buildBasement(); buildGroundFloor();
-  for(let f=1; f<=4; f++) buildResidentialFloor(f);
+  for(const f of FLOORS){ buildResidentialFloor(f); for(const s of TERR) buildTerrace(f,s); }
   buildRoof(); buildCore();
   for(const u of UNITS){ buildUnitShell(u); buildPartitions(u); buildFurniture(u); }
   flushArch();
@@ -3121,7 +3158,7 @@ function buildResidentialFloor(f){
   /* llinda i extradossat alts, a banda i banda: amaguen els tubs de la canalització secundària i encasten el registre de pas (RPS) */
   for(const [R,xp] of [[-1,px0],[1,px1]]){ const xw=R*2, xf=R*(RPS.x-RPS.d/2-0.012+0.015), h=RPS.w/2, zb=-4.70;
     WB(xp,xw,y+hs,y+H,zf-t,zf,AM.ghost,gg); WB(xp,xw,y+hs,y+hs+t,zb,zf-t,AM.ghost,gg); WB(xp,xf,y+hs+t,y+H,zb,zb+t,AM.ghost,gg);
-    wallOps(WB,'z',-5.24,zb,Math.min(xf,xf+R*0.02),Math.max(xf,xf+R*0.02),y+hs,y+H,[[RPS.z-h,RPS.z+h,RPS.y-h-hs,RPS.y+h-hs]],AM.ghost,gg);
+    wallOps(WB,'z',-5.24,zb,Math.min(xf,xf+R*0.02),Math.max(xf,xf+R*0.02),y+hs,y+H,CSIDES.some(c=>c[0]===(R<0?'e':'d'))?[[RPS.z-h,RPS.z+h,RPS.y-h-hs,RPS.y+h-hs]]:[],AM.ghost,gg);
     WB(xf,xw,y+hs,y+hs+0.02,-5.24,zb,AM.ghost,gg); WB(xf,xw,y+hs,y+H,-5.26,-5.24,AM.ghost,gg); }
   // final del distribuïdor, amb finestra al pati de llums
   wallOps(WB,'x',-2,2,-8.1,-7.9,y,y+H,[[-1.1,1.1,0.9,2.2]],AM.wall,o,o);
@@ -3132,17 +3169,41 @@ function buildResidentialFloor(f){
   if(f===1) aBoxB(-2,2,y,y+0.02,BLD.well.z0+0.25,-8.1,AM.roof,o);   // fons del pati de llums (coberta de la planta baixa)
 }
 
+/* ---------- TERRASSA COMUNITÀRIA ----------
+   Ocupa el lloc de l'habitatge s quan n'hi ha menys de quatre per planta (TERR): espai obert per la façana i pel lateral, amb
+   porta des del distribuïdor. Coordenades de l'habitatge A, reflectides com les dels altres. */
+function buildTerrace(f, s){
+  const u={f,s}, y=yb(f), H=BLD.H, o={floor:f}, on=Object.assign({noColl:true},o), B=UWB(u), X=x=>mx(u,x), Z=z=>mz(u,z), xs=XS(u), sz=SZ(u);
+  const next={A:'D',D:'A',B:'C',C:'B'}[s], home=SIDES.includes(next), z0=home?-4.97:-5, F={floor:f, facade:true, fside:ZM(u)?'back':'front'};
+  B(-7.98,-2.23,y,y+0.012,z0,4.98,AM.side,o);                                                // paviment
+  const door=[[-3.4,-2.5,0,2.1,'door']];
+  wallOps(B,'z',-5,5,-2.2,-2,y,y+H,door,AM.wall,o); wallOps(B,'z',-5,5,-2.23,-2.2,y,y+H,door,AM.facade,o);   // paret del distribuïdor i de l'escala
+  if(home) B(-8,-2.23,y,y+H,-5,-4.97,AM.facade,o);                                           // acabat exterior de la mitgera
+  B(-8,-2.2,y+H-0.02,y+H+0.2,4.98,5.06,AM.facade2,F);                                        // cornisa de forjat, com la dels habitatges
+  for(const [x,z] of [[-7.95,4.65],[-4.95,4.65],[-7.95,-0.15],...(home?[]:[[-7.95,-5]])]) B(x,x+0.3,y,y+H,z,z+0.3,AM.facade,o);   // pilars
+  const rail=(x0,x1,za,zb)=>{ B(x0,x1,y+0.06,y+1.0,za,zb,AM.glassRail,o); B(x0-0.01,x1+0.01,y+1.0,y+1.05,za-0.01,zb+0.01,AM.rail,o); };
+  rail(-7.65,-4.95,4.86,4.90); rail(-4.65,-2.23,4.86,4.90); rail(-7.90,-7.86,0.15,4.65); rail(-7.90,-7.86,home?z0:-4.7,-0.15);
+  archDoor(`ter:${f}${s}`,`porta de la terrassa comunitària (${FLOORNAME(f).toLowerCase()})`,X(-2.1),y,Z(-3.4),V(0,0,sz),0.9,2.1,V(-xs,0,0),null,o,{glass:true});
+  textPlane(['Terrassa','comunitària'],0.42,0.2,V(X(-1.985),y+1.65,Z(-2.2)),V(xs,0,0),{bg:'#2F8A5B',fg:'#FFFFFF',px:256,flags:o});
+  /* jardineres, bancs i taula */
+  const pot=(x0,x1,za,zb,h)=>{ B(x0,x1,y,y+0.42,za,zb,AM.furn,o); B(x0+0.04,x1-0.04,y+0.42,y+h,za+0.04,zb-0.04,AM.hedge,on); };
+  pot(-7.3,-5.2,4.15,4.60,0.92); pot(-4.4,-2.6,4.15,4.60,0.80); pot(-7.6,-7.15,0.6,2.9,1.0); pot(-7.6,-7.15,-3.9,-1.0,0.85);
+  const bench=(x0,x1,za,zb)=>{ B(x0,x1,y+0.40,y+0.46,za,zb,AM.furn,o); const lx=x1-x0>zb-za; for(const k of [0.12,0.88]) lx ? B(x0+(x1-x0)*k-0.03,x0+(x1-x0)*k+0.03,y,y+0.40,za+0.04,zb-0.04,AM.frame,o) : B(x0+0.04,x1-0.04,y,y+0.40,za+(zb-za)*k-0.03,za+(zb-za)*k+0.03,AM.frame,o); };
+  bench(-2.75,-2.30,-0.6,1.4); bench(-5.9,-4.1,2.35,2.75); bench(-5.9,-4.1,0.55,0.95);
+  B(-5.9,-4.1,y+0.71,y+0.75,1.25,2.05,AM.furn,o); for(const x of [-5.6,-4.4]) B(x-0.04,x+0.04,y,y+0.71,1.4,1.9,AM.frame,o);
+}
+
 /* ---------- COBERTA ---------- */
 function buildRoof(){
-  const y=15, o={floor:5}, F={floor:5, facade:true, fside:'front'};
-  slabHoles(BLD.x0,BLD.x1,BLD.z0,BLD.z1,y-0.2,y,[[BLD.stair.x0,BLD.stair.x1,BLD.stair.z0,BLD.stair.z1],[BLD.well.x0,BLD.well.x1,BLD.well.z0,BLD.well.z1]],AM.roof,{floor:5,slab:true});
+  const y=yb(ROOF), o={floor:ROOF}, F={floor:ROOF, facade:true, fside:'front'};
+  slabHoles(BLD.x0,BLD.x1,BLD.z0,BLD.z1,y-0.2,y,[[BLD.stair.x0,BLD.stair.x1,BLD.stair.z0,BLD.stair.z1],[BLD.well.x0,BLD.well.x1,BLD.well.z0,BLD.well.z1]],AM.roof,{floor:ROOF,slab:true});
   // ampits perimetrals
   WB(BLD.x0,BLD.x1,y,y+1.05,4.75,5,AM.facade,F); WB(BLD.x0,BLD.x1,y,y+1.05,BLD.z0,BLD.z0+0.25,AM.facade,Object.assign({},F,{fside:'back'}));
   WB(BLD.x0,BLD.x0+0.25,y,y+1.05,BLD.z0,BLD.z1,AM.facade,Object.assign({},F,{fside:'side'})); WB(BLD.x1-0.25,BLD.x1,y,y+1.05,BLD.z0,BLD.z1,AM.facade,Object.assign({},F,{fside:'side'}));
   // ampit del pati de llums
   WB(-2.2,-2,y,y+1.05,BLD.well.z0,BLD.well.z1+0.2,AM.wall,o); WB(2,2.2,y,y+1.05,BLD.well.z0,BLD.well.z1+0.2,AM.wall,o); WB(-2.2,2.2,y,y+1.05,BLD.well.z1,BLD.well.z1+0.2,AM.wall,o);
   // caseta d'escala amb porta a la coberta
-  const c={floor:5};
+  const c={floor:ROOF};
   WB(-2.2,-2,y,y+2.6,-0.1,4.75,AM.wall,c); WB(0.3,0.4,y,y+2.6,-0.1,2.65,AM.wall,c);
   wallOps(WB,'x',-2.2,0.4,-0.1,0.1,y,y+2.6,[[-1.6,-0.7,0,2.1,'door']],AM.wall,c);
   WB(-2.2,0.4,y+1.05,y+2.6,4.75,5,AM.wall,c); WB(0.3,0.4,y+1.4,y+2.6,2.65,4.75,AM.wall,c);
@@ -3160,7 +3221,7 @@ function buildRoof(){
 const LIFT={floor:0, cab:null};
 function buildCore(){
   const st=BLD.stair, rh=3/18;
-  for(let f=-1; f<=4; f++){
+  for(let f=-1; f<=NF; f++){
     const y=yb(f), o={floor:f};
     // tram 1 (carril esquerre, puja cap a la façana)
     for(let i=0;i<st.n;i++){ const top=y+(i+1)*rh, z0=st.z0+st.tread*i; aBoxB(st.lL[0],st.lL[1],top-0.3,top,z0,z0+st.tread,AM.stair,o); aBoxB(st.lL[0],st.lL[1],top-0.004,top+0.004,z0+st.tread-0.04,z0+st.tread,AM.stairEdge,o); }
@@ -3176,7 +3237,7 @@ function buildCore(){
   }
   // pou de l'ascensor: parets a cada planta i portes de replà
   const L=BLD.lift;
-  for(let f=-1; f<=4; f++){
+  for(let f=-1; f<=NF; f++){
     const y=yb(f), o={floor:f}, H=BLD.H;
     wallOps(WB,'x',0.3,2.0,L.wz0,L.z0,y,y+H,[[L.dx0,L.dx1,0,2.1,'door']],AM.concrete,o);
     WB(0.3,0.4,y,y+H,L.z0,4.75,AM.concrete,o); WB(1.9,2.0,y,y+H,L.z0,4.75,AM.concrete,o);
@@ -3483,7 +3544,7 @@ function buildFurniture(u){
    REFERÈNCIES (mode «Només ICT» i etiquetes de zones)
    =================================================================== */
 function buildRefs(){
-  for(let f=-1; f<=5; f++){
+  for(let f=-1; f<=ROOF; f++){
     const y = yb(f); const bas=f===-1;
     const w=bas?20.4:16, d=bas?27:20, cx=bas?2.2:0, cz=bas?-8.5:-5;
     const g=new THREE.EdgesGeometry(new THREE.BoxGeometry(w,0.01,d)); const l=new THREE.LineSegments(g,AM.ref); l.position.set(cx,y,cz);
@@ -3494,10 +3555,10 @@ function buildRefs(){
   const r2=[["Rebedor",-3.2,-3.6],["Sala d'estar",-6.2,0.6],["Cuina",-6.2,-3.2],["Dormitori 1",-3.2,3.3],["Dormitori 2",-3.2,0],["Bany (sense preses)",-6.9,3.9],["Balcó",-5.1,5.7]];
   for(const u of UNITS) for(const [t,x,z] of r2) G.refLabels.push({text:t,pos:V(mx(u,x),yb(u.f)+1.25,mz(u,z)),floor:u.f,unit:u.id,cls:'room'});
   const Z=(t,x,y,z,f)=>G.refLabels.push({text:t,pos:V(x,y,z),floor:f,cls:'zone'});
-  for(let f=1; f<=4; f++){ const y=yb(f); Z('Distribuïdor',0,y+1.2,-2.2,f); Z('Escala',-1.4,y+1.6,2.4,f); Z('Ascensor',1.15,y+2.4,3.7,f); Z('Patinet d\'instal·lacions',0.8,y+2.95,-5.0,f); Z('Pati de llums',0,y+0.8,-11.5,f); }
+  for(const f of FLOORS){ const y=yb(f); for(const s of TERR) Z('Terrassa comunitària',mx({s},-5),y+1.3,mz({s},0),f); Z('Distribuïdor',0,y+1.2,-2.2,f); Z('Escala',-1.4,y+1.6,2.4,f); Z('Ascensor',1.15,y+2.4,3.7,f); Z('Patinet d\'instal·lacions',0.8,y+2.95,-5.0,f); Z('Pati de llums',0,y+0.8,-11.5,f); }
   Z('Vestíbul d\'entrada',3.6,1.4,1.5,0); Z('Botiga (local comercial)',-5,1.6,-3,0); Z('Local de serveis',5.2,1.4,-9,0); Z('Passadís posterior',-1.2,1.3,-10,0); Z('Escala',-1.4,1.6,2.4,0); Z('Ascensor',1.15,2.4,3.7,0);
   Z('Aparcament (16 places)',0,-1.4,-14.5,-1); Z('Rampa d\'accés de vehicles',10.2,-1.0,-4,-1); Z('Vestíbul d\'independència',0,-1.6,-0.8,-1); Z('Trasters',-5,-1.4,1.5,-1); Z('Trasters',5,-1.4,1.5,-1); Z('Escala',-1.4,-1.4,2.4,-1); Z('Ascensor',1.15,-0.6,3.7,-1);
-  Z('Caseta d\'escala',-0.9,17.0,2.2,5); Z('Pati de llums',0,15.6,-11.5,5);
+  Z('Caseta d\'escala',-0.9,17.0+DYR,2.2,ROOF); Z('Pati de llums',0,15.6+DYR,-11.5,ROOF);
 }
 
 /* =====================================================================
@@ -4099,7 +4160,7 @@ function buildRITSEntry(){
   clampAt('rits_corr_out',V(2.30,15.40,RZ),V(0,1,0),V(0,0,1),RPR,{stand:0.17});
   symSprite('rits_corr_out',V(1.45,15.45,-4.50),'〰 RF distribució','#1E4FAE');
   /* tubs de la canalització principal sense ús al RITS (TBA, fibra, parells, reserva): tapats (al RITU, els de RITS_OPEN porten cables) */
-  for(const k of ['tba1','fo','tba2','pt','res']){ const x=RX[k];
+  for(const k of Object.keys(RX)){ if(k==='rtv') continue; const x=RX[k];
     corrTube('canal_principal',[[x,14.95,RZ],[x,15.30,RZ]],RPR,{mouth1:false,mouth0:false});
     if(!RITS_OPEN.includes(k)) rCyl('canal_principal',RPR+0.006,0.03,V(x,15.31,RZ),UP,0x2B2B2B,'rubber'); }
   /* sortida dels dos cables de distribució al final del tub (els cables es fan amb cada capçalera) */
@@ -4620,7 +4681,7 @@ function buildAntennas(){
   agMesh('torre',tb,0xA9AFB4,'galv');
   { const pg=new THREE.CylinderGeometry(0.21,0.21,Y1-Y0,3,1,false,Math.PI/6); pg.translate(TX,(Y0+Y1)/2,TZ); addProxy(tower,pg); }
   ANT.info.tower={base:Y0, top:Y1, legs:LEGS.map(a=>legP(a,Y0))};
-  COLL.push({x0:TX-0.28,x1:TX+0.28,y0:Y0,y1:Y1,z0:TZ-0.28,z1:TZ+0.28,mesh:tower,f:{floor:5}});
+  COLL.push({x0:TX-0.28,x1:TX+0.28,y0:Y0+DYR,y1:Y1+DYR,z0:TZ-0.28,z1:TZ+0.28,mesh:tower,f:{floor:ROOF}});
 
   /* ---------------- MÀSTIL ---------------- */
   const mt=[tSeg('mast',[TX,20.45,TZ],[TX,24.95,TZ],0.025,18)];
@@ -4658,7 +4719,7 @@ function buildAntennas(){
     gw.push(tSeg('guy',w1.clone().addScaledVector(perp,0.011),top.clone().addScaledVector(u,-0.27).addScaledVector(perp,0.011),0.0045,5));
     gy.push(tSeg('guy',E.clone().addScaledVector(u,0.62),E.clone().addScaledVector(u,2.40),0.014,10));
     ANT.info.guys.push({az:a, top:w1.clone(), bot:w0.clone(), anchor:A.clone(), eye:E.clone()});
-    COLL.push({x0:A.x-0.14,x1:A.x+0.14,y0:Y0,y1:Y0+0.4,z0:A.z-0.14,z1:A.z+0.14,mesh:null,virt:true,f:{floor:5}});
+    COLL.push({x0:A.x-0.14,x1:A.x+0.14,y0:Y0+DYR,y1:Y0+DYR+0.4,z0:A.z-0.14,z1:A.z+0.14,mesh:null,virt:true,f:{floor:ROOF}});
   }
   const gm=agMesh('tirants',gw,ANT_GUY,'steel',{pick:false});
   agMesh('tirants',gf,0xAEB4B9,'galv',{pick:false}); agMesh('tirants',gy,ANT_YEL,'plastic',{pick:false});
@@ -4766,7 +4827,7 @@ function buildAntennas(){
   const satOut=fMale('lnb',lnbF.clone().addScaledVector(lnbSide,-0.016),lnbDown.clone().negate(),'lnb');
   const satOut2=fMale('lnb',lnbF.clone().addScaledVector(lnbSide,0.016),lnbDown.clone().negate(),'lnb');
   ANT.info.dish={center:Cc.clone(), n, beam, refl, lnb:Lf.clone(), radius:D.rad, rim:[Cc.clone().addScaledVector(uu,D.rad).addScaledVector(n,D.depth),Cc.clone().addScaledVector(uu,-D.rad).addScaledVector(n,D.depth)]};
-  COLL.push({x0:Math.min(TX,Cc.x+0.6*d.x)-0.3,x1:Math.max(TX,Cc.x+0.6*d.x)+0.3,y0:Y0,y1:16.5,z0:Math.min(TZ,Cc.z+0.6*d.z)-0.3,z1:Math.max(TZ,Cc.z+0.6*d.z)+0.3,mesh:dishM,f:{floor:5}});
+  COLL.push({x0:Math.min(TX,Cc.x+0.6*d.x)-0.3,x1:Math.max(TX,Cc.x+0.6*d.x)+0.3,y0:Y0+DYR,y1:16.5+DYR,z0:Math.min(TZ,Cc.z+0.6*d.z)-0.3,z1:Math.max(TZ,Cc.z+0.6*d.z)+0.3,mesh:dishM,f:{floor:ROOF}});
 
   /* ---------------- BRIDES DE CABLE (màstil i torre) ---------------- */
   const ties=[];

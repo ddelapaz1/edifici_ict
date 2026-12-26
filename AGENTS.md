@@ -3,7 +3,8 @@
 Simulador 3D didáctico de la **ICT** (infraestructura común de telecomunicaciones, RD 346/2011). Tiene dos modelos con
 la misma interfaz, que se eligen con el selector «Edifici / Cases adossades» de la cabecera:
 
-- **Edificio** plurifamiliar (`index.html`): RITI en planta baja y RITS en la cubierta.
+- **Edificio** plurifamiliar (`index.html`): RITI en planta baja y RITS en la cubierta. Las plantas, las viviendas por planta y la
+  topología de la fibra se eligen al empezar (ver «Edificio configurable»).
 - **Casas adosadas** (`cases.html`): cuatro casas con aparcamiento subterráneo comunitario y un **RITU** (ver
   «Modelo de casas adosadas»).
 
@@ -23,6 +24,7 @@ Página web estática publicada con GitHub Pages en <https://ddelapaz1.github.io
 | `js/grafics.js` | Motor gráfico: niveles de calidad, sombreadores, cielo y sol, sombras, posprocesado (AO, resplandor, mapa de tonos) y señal animada | **Sí** |
 | `js/entorn.js` | Entorno: terreno, árboles, bosque, hierba, farolas y cuadrícula de estudio del modo «Només ICT» | **Sí** |
 | `js/hud.js` | Interfaz flotante: barra de modos, selector de plantas, señal, hora del día, pantalla de carga; `hudSync()` | **Sí** |
+| `js/config.js` | Ventana «Configura l'edifici» (solo `index.html`), selectores de plantas y viviendas, y arranque `confStart()` | **Sí** |
 | `fonts/` | Tipografía Barlow (OFL) en woff2 | **No** |
 | `js/dades-cases.js` | Datos del modelo de casas (solo `cases.html`): casas, registros secundarios, textos del RITU | **Sí** |
 | `js/cases.js` | Construcción del modelo de casas (solo `cases.html`): sustituye `buildArchitecture`, `buildICT`… | **Sí** |
@@ -36,7 +38,7 @@ Cualquier archivo nuevo que necesite la web debe ir dentro del repositorio y ref
 (nada de CDN), para que funcione igual en local y en GitHub Pages.
 
 Los scripts se cargan en este orden: `vendor/*`, `js/dades.js`, (`js/dades-cases.js`), `js/grafics.js`, `js/entorn.js`, `js/app.js`, `js/coaxial.js`, `js/flight.js`,
-(`js/cases.js`), `js/hud.js` y, al final, `init()` (inline en la página). Los cambios en `js/app.js` y `js/dades.js` afectan a los dos
+(`js/cases.js` o `js/config.js`), `js/hud.js` y, al final, `init()` en las casas o `confStart()` en el edificio (inline en la página). Los cambios en `js/app.js` y `js/dades.js` afectan a los dos
 modelos: compruébalos en las dos páginas.
 
 1. **Datos** (`js/dades.js`): `UNITS`, `SERVICES`, `TRAMS`, `TECHS` y el registro `EL` de elementos, creados con
@@ -177,6 +179,21 @@ Bloque «RENDIMENT» antes de `loop()` en `js/app.js`:
 - Tras tocar recorridos, comprueba `__ICT.BEND` y que no haya interpenetraciones (muestras en `G.cables[k].sm`, radio
   en `G.cables[k].r`).
 
+## Edificio configurable
+
+La URL decide el edificio: `index.html?plantes=2..8&hab=1..4&fo=estrella|arbre`. Sin parámetros se abre la ventana de `js/config.js`,
+que recarga la página con ellos; con `?debug` se carga directamente el de 4 × 4 en árbol-rama.
+
+- **Nada de números fijos**: usa `CONF` (`nf`, `nh`, `star`…), `NF`, `ROOF` (= NF + 1), `FLOORS`, `SIDES` (viviendas) y `TERR`
+  (huecos con terraza), todos en `js/dades.js`. `ictDims(nf,nh)` dimensiona según el RD 346/2011: tubos de la canalización principal
+  (5 hasta 10 PAU, 6 hasta 20, 7 hasta 30, 8 con más), externa, manguera de pares (×1,2) y fibras.
+- **Fibra**: estrella (un cable de 2 fibras por vivienda, haz `STARF`, sin cajas `cseg_*`) solo hasta `FO_STAR_MAX` = 20 PAU; con más,
+  siempre árbol-rama. Los textos que cambian con la estrella están en el bloque `CONF.star` de `js/dades.js`.
+- **RITS y antenas**: se construyen a la cota del edificio de 4 plantas dentro de `RITS_ROOT`, desplazado `DYR`. `ritsW()` pasa un
+  punto a la escena; los cables `xd_rtv_*_r` tienen las muestras en coordenadas locales.
+- **Terraza comunitaria**: `buildTerrace(f,s)` ocupa el hueco de cada vivienda que falta (D, C, B por este orden); puerta `ter:<planta><lado>`.
+- Las casas adosadas no usan nada de esto. Tras tocar datos o geometría, prueba como mínimo 4 × 4, 8 × 4, 5 × 4 estrella, 2 × 1 y las casas.
+
 ## Modelo de casas adosadas (`cases.html`)
 
 Reutiliza todo el código del edificio. `js/dades.js` lee `MODEL` (atributo `data-model` de `<html>`) y, si no es
@@ -282,7 +299,7 @@ Cómo funcionan en la web:
 - Derivadores: la señal baja desde la cubierta, así que la **pérdida de derivación crece al subir**
   (`TAPF`: 1.ª 12 dB 519342, 2.ª 16 dB 519343, 3.ª 20 dB 519344, 4.ª 24 dB 519345); la 1.ª cierra el paso con carga.
 - Canalizaciones (RD 346/2011): externa y enlace inferior 4 × Ø63 (`ALX`), enlace superior 2 × Ø40, principal 6 × Ø50
-  (`RX`, `RZ`, `RPR`), secundaria 4 × Ø25 hasta un registro de pas por lado + 3 × Ø25 por vivienda, interior Ø20 (`RIT`).
+  (de 5 a 8 según los PAU; `RX`, `RZ`, `RPR`), secundaria 4 × Ø25 hasta un registro de pas por lado + 3 × Ø25 por vivienda, interior Ø20 (`RIT`).
 - Red de pares: STDP con regletas Krone y manguera de 50 pares (RD 346/2011, factor 1,2); en el RTR, roseta doble RJ45
   y multiplexor con teléfono solo en las BAT dobles de sala y dormitorio 1.
 - Fondo: cielo calculado según la hora (`S.hour`, `gfxHour()`), terreno y montañas 3D con niebla aérea; en «Només ICT» y con

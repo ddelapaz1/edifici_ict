@@ -6,20 +6,47 @@
 'use strict';
 /* model que es mostra: 'edifici' (index.html) o 'cases' (cases.html, dades a js/dades-cases.js) */
 const MODEL = document.documentElement.dataset.model || 'edifici';
-const ORD = {1:'1r',2:'2n',3:'3r',4:'4t'};
-let FLOORNAME = f => f===-1 ? 'Soterrani' : f===0 ? 'Planta baixa' : f===5 ? 'Coberta' : `${f}a planta`;
-const SIDES = ['A','B','C','D'];
+/* ---------- configuració de l'edifici ----------
+   L'adreça de la pàgina tria les plantes d'habitatges (2–8), els habitatges per planta (1–4: A, B, C i D, per aquest ordre) i
+   la topologia de la fibra: index.html?plantes=6&hab=3&fo=estrella. Sense paràmetres, 4 × 4 en arbre-branca (el model de cases
+   també fa servir aquests valors). La finestra per triar-la és a js/config.js.
+   ictDims: dimensionament mínim del RD 346/2011 (text consolidat) segons el nombre de PAU:
+   - parells (annex II, 3.3.2): demanda × 1,2 → mànega normalitzada; regletes d'entrada 1,5 vegades les de sortida (2 vegades fins
+     a 10 PAU). ppf: parells que es treuen a cada planta (una regleta de 10 com a màxim);
+   - fibra (annex II, 3.3.4): 2 fibres per habitatge × 1,2 → cable normalitzat; fins a 20 PAU, també es pot fer en estrella;
+   - canalització externa (annex III, 5.2) i principal (annex III, 5.7.1): nombre de tubs. */
+const FO_STAR_MAX = 20;
+function ictDims(nf, nh){
+  const N=nf*nh, lin=2*N+5, pt=[25,50,75,100].find(n=>n>=lin*1.2), m=N<=10?2:1.5;
+  return {nf, nh, N, lin, pt, ppf:Math.min(10,Math.floor(pt/nf)), nin:Math.ceil(m*pt/10), nout:Math.ceil(pt/10), mult:m,
+    fib:[48,96].find(n=>n>=2*N*1.2), ext:N<=4?3:N<=20?4:5, tubs:N<=10?5:N<=20?6:N<=30?7:8, starOK:N<=FO_STAR_MAX,
+    recinte: nf<=3&&N<=16 ? 'RITU' : N<=30 ? 'RITU-A' : null};   // recinte únic que la norma admetria (annex III, 4.5)
+}
+const CONF = (()=>{
+  const q=new URLSearchParams(MODEL==='edifici'?location.search:''), n=(k,d,a,b)=>{ const v=+q.get(k); return Number.isInteger(v)&&v>=a&&v<=b?v:d; };
+  const c=ictDims(n('plantes',4,2,8),n('hab',4,1,4));
+  c.star = c.starOK && q.get('fo')==='estrella'; c.set=['plantes','hab','fo'].some(k=>q.has(k));
+  return c;
+})();
+const NF=CONF.nf, ROOF=NF+1, FLOORS=Array.from({length:NF},(_,i)=>i+1);   // plantes d'habitatges i número de planta de la coberta
+const NUM=['cap','un','dos','tres','quatre','cinc','sis','set','vuit'], NUMF=['cap','una','dues','tres','quatre','cinc','sis','set','vuit'];
+const ORD = {1:'1r',2:'2n',3:'3r',4:'4t',5:'5è',6:'6è',7:'7è',8:'8è'};
+let FLOORNAME = f => f===-1 ? 'Soterrani' : f===0 ? 'Planta baixa' : f===ROOF ? 'Coberta' : `${f}a planta`;
+const SIDES = ['A','B','C','D'].slice(0,CONF.nh), TERR = ['A','B','C','D'].slice(CONF.nh);   // TERR: costats amb terrassa comunitària
+/* costats del distribuïdor amb habitatges: [sufix dels id, nom, portes] */
+const CSIDES = [['e','esquerra',['A','D']],['d','dreta',['B','C']]].map(([k,n,ss])=>[k,n,ss.filter(s=>SIDES.includes(s))]).filter(x=>x[2].length);
 const UNITS = [];
-if (MODEL==='edifici') for (const f of [1,2,3,4]) for (const s of SIDES) UNITS.push({id:`${f}${s}`, f, s, name:`${ORD[f]} ${s}`});
+if (MODEL==='edifici') for (const f of FLOORS) for (const s of SIDES) UNITS.push({id:`${f}${s}`, f, s, name:`${ORD[f]} ${s}`});
+const FPU = 2*UNITS.length+2<=48 || MODEL!=='edifici' ? 2 : 1;   // connectors de cada habitatge al panell de sortida de fibra (48)
 const UNIT = id => UNITS.find(u => u.id === id);
 const unitTitle = u => u.title || `Habitatge ${u.name}`;
 /* paràmetres de la interfície que depenen del model (js/dades-cases.js els canvia per al model de cases) */
 const CFG = {
   floor0:2, side0:'A',                          // planta i habitatge inicials (mode «Habitatge detallat»)
-  unitFloors:[1,2,3,4],                         // plantes amb habitatges
+  unitFloors:FLOORS,                            // plantes amb habitatges
   whole:'Edifici complet',                      // nom de la vista sencera
   rits:'RITS',                                  // nom del recinte de la capçalera
-  clamp:{x:[-16,16], y:[-4,22], z:[-24,16]},    // límits del punt de mira de la càmera
+  clamp:{x:[-16,16], y:[-4,22+3*(NF-4)], z:[-24,16]},    // límits del punt de mira de la càmera
   sceneLabel:"Escena 3D de l'edifici",
   welcome:null, about:null,                     // HTML de benvinguda i «Sobre el model» (null: els de l'edifici)
   keepFacade:null, backOf:null, viewOf:null     // funcions opcionals per a ensureVisible(), frameEl() i bestView()
@@ -36,13 +63,18 @@ const LAYERS = {
   facana:'Façana', estructura:'Estructura i espais interiors', recintes:'Recintes', registres:'Registres',
   canalitzacions:'Canalitzacions', xarxes:'Cables', punts:'Punts de connexió', equips:'Equips', etiquetes:'Etiquetes'
 };
+const llista = n => n.length<2 ? n.join('') : n.slice(0,-1).join(', ')+' i '+n[n.length-1];
 /* llista natural d'habitatges d'una planta: «2n A, 2n B, 2n C i 2n D» */
-const floorUnitsTxt = f => { const n=SIDES.map(s=>`${ORD[f]} ${s}`); return n.slice(0,-1).join(', ')+' i '+n[n.length-1]; };
+const floorUnitsTxt = f => { return llista(SIDES.map(s=>`${ORD[f]} ${s}`)); };
+const nHab = (a,b) => CONF.nh===1 ? a : b.replace('#',NUM[CONF.nh]);   // singular o plural: nHab("a l'habitatge",'als # habitatges')
 /* derivadors F 4D de Televes (catàleg): el senyal baixa des de la capçalera de la coberta, de manera que la pèrdua de
    derivació creix a mesura que es puja (les plantes altes reben més nivell). db: nominal; der i pas: mesurades TER/SAT. */
-const TAPF={4:{db:24, ref:'519345', der:'23,2 / 23,5', pas:'2,3 / 2,5'}, 3:{db:20, ref:'519344', der:'20', pas:'2,2'},
-            2:{db:16, ref:'519343', der:'17 / 17,5', pas:'2,5 / 3'}, 1:{db:12, ref:'519342', der:'12,5 / 13', pas:'2,5 / 3,6'}};
+const TAPS=[{db:12, ref:'519342', der:'12,5 / 13', pas:'2,5 / 3,6'}, {db:16, ref:'519343', der:'17 / 17,5', pas:'2,5 / 3'},
+            {db:20, ref:'519344', der:'20', pas:'2,2'}, {db:24, ref:'519345', der:'23,2 / 23,5', pas:'2,3 / 2,5'}];
+/* amb més de quatre plantes, els quatre valors es reparteixen per trams de plantes consecutives */
+const TAPF=Object.fromEntries(FLOORS.map(f=>[f,TAPS[Math.floor((f-1)*4/Math.max(NF,4))]]));
 const SERVICES = {all:'Tots els serveis', rtv:'RTV', fo:'Accés per fibra òptica', pt:'Parells (telefonia i dades)', tba:'Coaxial de TBA'};
+const cap1 = s => s[0].toUpperCase()+s.slice(1);
 const TRAMS = {
   alim:{name:'Alimentació', color:'#E07B24', sym:'▲'},
   capt:{name:'Captació RTV (antena → capçalera)', color:'#A8742A', sym:'✚'},
@@ -61,6 +93,10 @@ const EL = {};
 function def(o){ if(EL[o.id]) throw new Error('id duplicat '+o.id); o.links = o.links||[]; EL[o.id]=o; return o; }
 
 /* ---------------- Elements comuns ---------------- */
+/* textos que depenen de la mànega de parells: diàmetre (mm) de cada mida, parells de reserva i parells lliures a cada regleta */
+const PT_D={25:'10,8', 50:'14,4', 75:'17', 100:'19,5'}, PT_USED=CONF.ppf*NF, PT_FREE=CONF.ppf-2*CONF.nh;
+const PT_RES = PT_USED<CONF.pt ? `parells ${PT_USED+1}–${CONF.pt} de reserva` : 'tots els parells s\'han repartit entre les plantes';
+const PT_RES2 = PT_USED<CONF.pt ? `del ${PT_USED+1} al ${CONF.pt}, reserva` : 'la reserva queda repartida entre les plantes';
 def({id:'xal_fo', fam:'xarxa', layer:'xarxes', svc:'fo', tram:'alim', tech:'fo', floor:0, zone:'exterior i comuna', main:false,
  name:'Xarxa d\'alimentació de fibra òptica (operador)', sigla:'',
  what:'És el cable de fibra òptica de l\'operador que arriba des de la seva central fins a l\'edifici. És el primer tram de la xarxa d\'accés per fibra.',
@@ -79,7 +115,7 @@ def({id:'xal_pt', fam:'xarxa', layer:'xarxes', svc:'pt', tram:'alim', tech:'pt',
  example:'Quan un veí contracta una línia, el tècnic de l\'operador fa un pont des d\'un parell de la seva regleta d\'entrada fins al parell de la regleta de sortida que va al 3r C.',
  confusion:'La mànega de l\'operador i la de l\'edifici són cables diferents: no s\'empalmen, s\'uneixen al punt d\'interconnexió amb ponts (fils de pont) entre regletes.',
  canals:['canal_ext','canal_enllac_inf'], links:['arqueta','peg','pi_pt']});
-def({id:'cab_capt', fam:'xarxa', layer:'xarxes', svc:'rtv', tram:'capt', tech:'coax', floor:5, zone:'comuna (coberta)', main:false,
+def({id:'cab_capt', fam:'xarxa', layer:'xarxes', svc:'rtv', tram:'capt', tech:'coax', floor:ROOF, zone:'comuna (coberta)', main:false,
  name:'Cable coaxial de l\'antena TDT', sigla:'',
  what:'Cable coaxial que baixa des de la caixa de connexió de l\'antena de TDT fins a l\'entrada de la capçalera, al RITS. RTV vol dir radiodifusió sonora i televisió.',
  purpose:'Porta el senyal de televisió digital terrestre (bandes UHF) captat per l\'antena Yagi fins als amplificadors de la capçalera.',
@@ -88,7 +124,7 @@ def({id:'cab_capt', fam:'xarxa', layer:'xarxes', svc:'rtv', tram:'capt', tech:'c
  example:'Si després d\'un temporal no es veu la TDT a cap habitatge, però la ràdio sí que funciona, primer cal revisar l\'antena de TDT i aquest cable.',
  confusion:'Cada antena té el seu propi cable fins al RITS: els quatre coaxials comparteixen el tub d\'enllaç, però no s\'uneixen fins a la capçalera.',
  canals:['canal_enllac_sup'], links:['antena','reg_enllac_sup','capcalera']});
-def({id:'cab_dab', fam:'xarxa', layer:'xarxes', svc:'rtv', tram:'capt', tech:'coax', floor:5, zone:'comuna (coberta)',
+def({id:'cab_dab', fam:'xarxa', layer:'xarxes', svc:'rtv', tram:'capt', tech:'coax', floor:ROOF, zone:'comuna (coberta)',
  name:'Cable coaxial de l\'antena DAB', sigla:'',
  what:'Cable coaxial d\'exterior, de polietilè negre, que surt de la caixa taronja del dipol plegat de l\'antena de ràdio digital (DAB).',
  purpose:'Porta el senyal de ràdio digital de la banda III (VHF) fins a la capçalera.',
@@ -97,7 +133,7 @@ def({id:'cab_dab', fam:'xarxa', layer:'xarxes', svc:'rtv', tram:'capt', tech:'co
  example:'Si al RITS es desconnecta aquest cable, les emissores DAB desapareixen però la TDT i l\'FM continuen funcionant.',
  confusion:'És un cable independent del de TDT, encara que facin el mateix camí: el senyal de cada antena entra per separat a la capçalera.',
  canals:['canal_enllac_sup'], links:['antena_dab','reg_enllac_sup','capcalera']});
-def({id:'cab_fm', fam:'xarxa', layer:'xarxes', svc:'rtv', tram:'capt', tech:'coax', floor:5, zone:'comuna (coberta)',
+def({id:'cab_fm', fam:'xarxa', layer:'xarxes', svc:'rtv', tram:'capt', tech:'coax', floor:ROOF, zone:'comuna (coberta)',
  name:'Cable coaxial de l\'antena FM', sigla:'',
  what:'Cable coaxial d\'exterior, de polietilè negre, que surt de la caixa taronja del dipol circular d\'FM.',
  purpose:'Porta el senyal de ràdio FM (87,5–108 MHz) fins a l\'entrada d\'FM de la capçalera.',
@@ -106,7 +142,7 @@ def({id:'cab_fm', fam:'xarxa', layer:'xarxes', svc:'rtv', tram:'capt', tech:'coa
  example:'Quan la ràdio FM dels habitatges sona amb soroll, l\'instal·lador mesura el nivell a la unió F‑F d\'aquest cable.',
  confusion:'L\'FM és ràdio analògica en banda II; no es barreja amb la TDT fins a la capçalera.',
  canals:['canal_enllac_sup'], links:['antena_fm','reg_enllac_sup','capcalera']});
-def({id:'cab_sat', fam:'xarxa', layer:'xarxes', svc:'rtv', tram:'capt', tech:'coax', floor:5, zone:'comuna (coberta)', optional:true,
+def({id:'cab_sat', fam:'xarxa', layer:'xarxes', svc:'rtv', tram:'capt', tech:'coax', floor:ROOF, zone:'comuna (coberta)', optional:true,
  name:'Cable coaxial de l\'LNB (satèl·lit)', sigla:'',
  what:'Cable coaxial d\'exterior, de polietilè negre, que surt del connector F de l\'LNB de la parabòlica. Porta la freqüència intermèdia (FI) de satèl·lit.',
  purpose:'Porta els senyals de satèl·lit, ja convertits per l\'LNB a FI (950–2150 MHz), fins al RITS.',
@@ -119,11 +155,11 @@ def({id:'xd_rtv', fam:'xarxa', layer:'xarxes', svc:'rtv', tram:'dist', tech:'coa
  name:'Xarxa de distribució de RTV', sigla:'',
  what:'Són els dos cables coaxials que surten de la capçalera, al RITS, i baixen per la canalització principal passant per tots els registres secundaris.',
  purpose:'Reparteix el senyal de ràdio i televisió per totes les plantes. Comença a la sortida del mesclador de la capçalera i acaba als derivadors.',
- where:'RITS → tub de RTV de la canalització principal → registres secundaris de la 4a a la 1a planta.',
+ where:'RITS → tub de RTV de la canalització principal → registres secundaris de la '+NF+'a a la 1a planta.',
  connects:'Uneix les sortides de la capçalera amb els derivadors de cada planta. El darrer derivador de cada cable té la sortida final tancada amb una càrrega.',
- example:'A la 2a planta, cada cable entra en un derivador: una part del senyal va als quatre habitatges de la planta (2n A, 2n B, 2n C i 2n D) i la resta continua cap a la 1a planta.',
+ example:'A la 2a planta, cada cable entra en un derivador: una part del senyal va '+nHab("a l'habitatge",'als # habitatges')+' de la planta ('+floorUnitsTxt(2)+') i la resta continua cap a la 1a planta.',
  confusion:'«Distribució» és la funció del tram; «coaxial» és el tipus de cable. A l\'edifici també hi ha distribució de fibra i de parells, amb cables diferents. Hi ha dos cables perquè a cada PAU (punt d\'accés a l\'usuari) n\'arribin dos.',
- canals:['canal_principal'], links:['capcalera','deriv_1','deriv_2','deriv_3','deriv_4']});
+ canals:['canal_principal'], links:['capcalera',...FLOORS.map(f=>`deriv_${f}`)]});
 def({id:'xd_fo', fam:'xarxa', layer:'xarxes', svc:'fo', tram:'dist', tech:'fo', floor:null, vertical:true, zone:'comuna',
  name:'Xarxa de distribució de fibra òptica', sigla:'',
  what:'És el cable multifibra de l\'edifici que surt del panell de sortida del registre principal òptic (RITI) i puja per la canalització principal.',
@@ -132,16 +168,16 @@ def({id:'xd_fo', fam:'xarxa', layer:'xarxes', svc:'fo', tram:'dist', tech:'fo', 
  connects:'Uneix el punt d\'interconnexió òptic amb els punts de distribució òptics (caixes de segregació). Configuració del model: a cada planta s\'empalmen les fibres d\'aquella planta amb els cables d\'escomesa; la resta de fibres continuen en pas cap amunt.',
  example:'Si arriba un operador nou, no instal·la un altre cable vertical: connecta la seva xarxa al punt d\'interconnexió i fa servir aquesta distribució.',
  confusion:'No és el cable de l\'operador. El cable de l\'operador s\'acaba al RITI; a partir del panell de sortida, la fibra és de la propietat de l\'edifici.',
- canals:['canal_principal'], links:['pi_fo','cseg_1','cseg_2','cseg_3','cseg_4']});
+ canals:['canal_principal'], links:['pi_fo',...FLOORS.map(f=>`${CONF.star?'rs':'cseg'}_${f}`)]});
 def({id:'xd_pt', fam:'xarxa', layer:'xarxes', svc:'pt', tram:'dist', tech:'pt', floor:null, vertical:true, zone:'comuna',
- name:'Xarxa de distribució de parells (mànega de 50 parells)', sigla:'',
- what:'És una mànega multiparell de 50 parells (Ø14,4 mm) que surt de les regletes de sortida del RITI, va per la safata i puja per la canalització principal. A cada planta entra al registre secundari, s\'apropa a la placa del fons, on va subjectada amb brides, i torna al tub de dalt. Al sangrat s\'obre una finestra a la coberta i se\'n treuen els 10 parells de la planta cap a la regleta; a la 4a planta la mànega acaba al registre amb un caputxó (parells 41–50 de reserva).',
- purpose:'Porta les línies de l\'edifici des del punt d\'interconnexió fins al punt de distribució de cada planta. Dimensionament (RD 346/2011, annex II): 16 habitatges × 2 línies + local 3 + serveis comuns 2 = 37 línies; × 1,2 de reserva = 44,4 → cable normalitzat de 50 parells.',
- where:'RITI (regletes de sortida) → tub de parells de la canalització principal → registres secundaris de la 1a a la 4a planta.',
- connects:'Regletes de sortida del punt d\'interconnexió ↔ regleta de 10 parells de cada registre secundari (parells 1–10 a la 1a planta, 11–20 a la 2a, 21–30 a la 3a i 31–40 a la 4a; del 41 al 50, reserva).',
- example:'Si s\'avaria el parell que va al 2n B, el tècnic pot passar la línia a un dels dos parells lliures de la regleta de la 2a planta sense estendre cap cable nou.',
+ name:'Xarxa de distribució de parells (mànega de '+CONF.pt+' parells)', sigla:'',
+ what:'És una mànega multiparell de '+CONF.pt+' parells (Ø'+PT_D[CONF.pt]+' mm) que surt de les regletes de sortida del RITI, va per la safata i puja per la canalització principal. A cada planta entra al registre secundari, s\'apropa a la placa del fons, on va subjectada amb brides, i torna al tub de dalt. Al sangrat s\'obre una finestra a la coberta i se\'n treuen els '+CONF.ppf+' parells de la planta cap a la regleta; a la '+NF+'a planta la mànega acaba al registre amb un caputxó ('+PT_RES+').',
+ purpose:'Porta les línies de l\'edifici des del punt d\'interconnexió fins al punt de distribució de cada planta. Dimensionament (RD 346/2011, annex II): '+CONF.N+' habitatges × 2 línies + local 3 + serveis comuns 2 = '+CONF.lin+' línies; × 1,2 de reserva = '+String(+(CONF.lin*1.2).toFixed(1)).replace('.',',')+' → cable normalitzat de '+CONF.pt+' parells.',
+ where:'RITI (regletes de sortida) → tub de parells de la canalització principal → registres secundaris de la 1a a la '+NF+'a planta.',
+ connects:'Regletes de sortida del punt d\'interconnexió ↔ regleta de 10 parells de cada registre secundari (parells '+llista(FLOORS.map(f=>`${CONF.ppf*(f-1)+1}–${CONF.ppf*f} a la ${f}a${f===1?' planta':''}`))+'; '+PT_RES2+').',
+ example:'Si s\'avaria el parell que va al 2n '+(SIDES[1]||'A')+', el tècnic pot passar la línia '+(PT_FREE===1?'al parell lliure':'a un dels '+NUM[PT_FREE]+' parells lliures')+' de la regleta de la 2a planta sense estendre cap cable nou.',
  confusion:'El sangrat no talla la mànega: només se n\'extreuen els parells de la planta i la resta continua cap amunt. La reserva del 20 % és per a avaries i ampliacions.',
- canals:['canal_principal'], links:['pi_pt','bucle_1','bucle_2','bucle_3','bucle_4']});
+ canals:['canal_principal'], links:['pi_pt',...FLOORS.map(f=>`bucle_${f}`)]});
 
 def({id:'canal_ext', fam:'canal', layer:'canalitzacions', svc:'all', floor:0, zone:'exterior', main:true,
  name:'Canalització externa', sigla:'',
@@ -150,18 +186,18 @@ def({id:'canal_ext', fam:'canal', layer:'canalitzacions', svc:'all', floor:0, zo
  where:'Sota la vorera, entre l\'arqueta d\'entrada i la façana (es veu per la rasa oberta del model).',
  connects:'Allotja els cables d\'alimentació de fibra i de parells. Connecta l\'arqueta d\'entrada amb el punt d\'entrada general.',
  example:'Quan un segon operador vol donar servei, passa el seu cable per aquests tubs fins a la façana.',
- confusion:'La canalització externa és de l\'edifici encara que els cables que hi passen siguin dels operadors. Segons el RD 346/2011 són 4 tubs de Ø63 mm: al model, un per a cada cable d\'alimentació de fibra (dos operadors), un per a la de parells i un de reserva.',
+ confusion:'La canalització externa és de l\'edifici encara que els cables que hi passen siguin dels operadors. Segons el RD 346/2011 són '+(CONF.ext===3?'3 tubs de Ø63 mm com a mínim (fins a 4 PAU), i aquí n\'hi ha 4':CONF.ext+' tubs de Ø63 mm')+': al model, un per a cada cable d\'alimentació de fibra (dos operadors), un per a la de parells i '+(CONF.ext===5?'dos':'un')+' de reserva.',
  nets:['xal_fo','xal_pt'], links:['arqueta','peg']});
 def({id:'canal_enllac_inf', fam:'canal', layer:'canalitzacions', svc:'all', floor:0, zone:'comuna', main:true,
  name:'Canalització d\'enllaç inferior', sigla:'',
- what:'Són els tubs que continuen des del punt d\'entrada general fins al registre principal del RITI, amb registres d\'enllaç intercalats. N\'hi ha tants com a la canalització externa (4), de Ø40 a Ø63 mm segons els cables: aquí de Ø63 mm, perquè la mànega de parells de l\'operador fa Ø18 mm i necessita corbes amples.',
+ what:'Són els tubs que continuen des del punt d\'entrada general fins al registre principal del RITI, amb registres d\'enllaç intercalats. N\'hi ha tants com a la canalització externa ('+Math.max(4,CONF.ext)+'), de Ø40 a Ø63 mm segons els cables: aquí de Ø63 mm, perquè la mànega de parells de l\'operador fa Ø18 mm i necessita corbes amples.',
  purpose:'Porta els cables d\'alimentació dels operadors per dins de l\'edifici fins al recinte inferior.',
  where:'Planta baixa: des de la façana, pel sostre del vestíbul, fins al RITI.',
  connects:'Punt d\'entrada general → registre d\'enllaç inferior → RITI (registres principals).',
  example:'El tècnic estira el cable des del registre d\'enllaç fins al RITI sense obrir el fals sostre del vestíbul.',
  confusion:'No s\'ha de confondre amb l\'enllaç superior: l\'inferior porta les xarxes dels operadors per cable; el superior porta els cables de les antenes.',
  nets:['xal_fo','xal_pt'], links:['peg','reg_enllac_inf','riti']});
-def({id:'canal_enllac_sup', fam:'canal', layer:'canalitzacions', svc:'rtv', floor:5, zone:'comuna (coberta)',
+def({id:'canal_enllac_sup', fam:'canal', layer:'canalitzacions', svc:'rtv', floor:ROOF, zone:'comuna (coberta)',
  name:'Canalització d\'enllaç superior', sigla:'',
  what:'És el tub que porta els cables dels sistemes de captació (antenes) des de la coberta fins al RITS, entrant per un element passamurs.',
  purpose:'Protegeix els cables de les antenes i els fa entrar al recinte superior sense filtracions.',
@@ -175,10 +211,10 @@ def({id:'canal_principal', fam:'canal', layer:'canalitzacions', svc:'all', floor
  what:'És el conjunt de tubs verticals que uneix el RITI, els registres secundaris de cada planta i el RITS.',
  purpose:'Dona suport a les xarxes de distribució de tots els serveis. És l\'«eix vertical» de la ICT.',
  where:'Zona comuna, al patinet d\'instal·lacions del distribuïdor de cada planta, des del RITI (planta baixa) fins al RITS (coberta).',
- connects:'Sis tubs de Ø50 mm (RD 346/2011): un per a RTV, un per a parells o parells trenats, dos per a cables coaxials (TBA), un per a fibra òptica i un de reserva. Al model, els de TBA i el de reserva són buits.',
- example:'Entre la 2a i la 3a planta, pel tub de RTV hi passen els dos coaxials de distribució i pel tub de parells, els cables que van als habitatges de la 3a i la 4a planta.',
+ connects:cap1(NUM[CONF.tubs])+' tubs de Ø50 mm (RD 346/2011, de '+({5:'2 a 10',6:'11 a 20',7:'21 a 30',8:'més de 30'})[CONF.tubs]+' PAU): un per a RTV, '+(CONF.tubs>6?'dos':'un')+' per a parells o parells trenats, '+(CONF.tubs===6?'dos per a cables coaxials':'un per a cable coaxial')+' (TBA), un per a fibra òptica i '+NUM[CONF.tubs-5+(CONF.tubs<7?(CONF.tubs===5?1:0):0)]+' de reserva. Al model, els de TBA i els de reserva són buits.',
+ example:'Entre la '+(NF>2?'2a i la 3a':'1a i la 2a')+' planta, pel tub de RTV hi passen els dos coaxials de distribució i pel tub de parells, els cables que van als habitatges de la '+(NF<4?NF+'a planta':NF===4?'3a i la 4a planta':'3a a la '+NF+'a planta')+'.',
  confusion:'La canalització principal és el conducte; la xarxa de distribució són els cables que hi ha a dins. Un tub buit continua sent canalització.',
- nets:['xd_rtv','xd_fo','xd_pt'], links:['riti','rits','rs_1','rs_2','rs_3','rs_4']});
+ nets:['xd_rtv','xd_fo','xd_pt'], links:['riti','rits',...FLOORS.map(f=>`rs_${f}`)]});
 
 def({id:'arqueta', fam:'recinte', layer:'recintes', svc:'all', floor:0, zone:'exterior', main:true, container:true, lid:true,
  name:'Arqueta d\'entrada', sigla:'',
@@ -240,8 +276,8 @@ def({id:'rp_pt', fam:'recinte', layer:'registres', svc:'pt', floor:0, zone:'comu
  what:'És la caixa, dins del RITI, que conté el punt d\'interconnexió de parells: les regletes d\'entrada dels operadors i les regletes de sortida de l\'edifici, de tipus Krone.',
  purpose:'Ordena i protegeix les connexions entre la mànega de l\'operador i la mànega de distribució de l\'edifici.',
  where:'RITI, paret del fons, a l\'extrem dret.',
- connects:'Hi acaba la xarxa d\'alimentació de parells i hi comença la mànega de distribució de 50 parells.',
- example:'Hi ha dues columnes de regletes de 10 parells: a l\'esquerra, 8 d\'entrada (80 parells, almenys 1,5 vegades els de sortida); a la dreta, 5 de sortida (50 parells, tots els de la mànega).',
+ connects:'Hi acaba la xarxa d\'alimentació de parells i hi comença la mànega de distribució de '+CONF.pt+' parells.',
+ example:'Hi ha dues columnes de regletes de 10 parells: a l\'esquerra, '+CONF.nin+' d\'entrada ('+CONF.nin*10+' parells, almenys '+(CONF.mult===2?'el doble dels':'1,5 vegades els')+' de sortida); a la dreta, '+CONF.nout+' de sortida ('+CONF.pt+' parells, tots els de la mànega).',
  confusion:'El registre és la caixa; el punt d\'interconnexió són les regletes i els ponts que hi ha a dins.',
  nets:['xal_pt','xd_pt'], canals:['canal_enllac_inf','canal_principal'], links:['riti']});
 def({id:'pi_pt', fam:'punt', layer:'punts', svc:'pt', floor:0, zone:'comuna', parent:'rp_pt',
@@ -253,7 +289,7 @@ def({id:'pi_pt', fam:'punt', layer:'punts', svc:'pt', floor:0, zone:'comuna', pa
  example:'Per canviar d\'operador, el tècnic treu el pont i en fa un de nou des de la regleta d\'entrada del nou operador fins al mateix parell de sortida.',
  confusion:'Les regletes del RITI (punt d\'interconnexió) i la regleta de cada registre secundari (punt de distribució) són punts diferents de la mateixa xarxa.',
  nets:['xal_pt','xd_pt'], links:['rp_pt']});
-def({id:'rits', fam:'recinte', layer:'recintes', svc:'rtv', floor:5, zone:'comuna (coberta)', main:true, container:true, lid:true,
+def({id:'rits', fam:'recinte', layer:'recintes', svc:'rtv', floor:ROOF, zone:'comuna (coberta)', main:true, container:true, lid:true,
  name:'Recinte d\'instal·lacions de telecomunicació superior', sigla:'RITS',
  what:'És el local de la coberta on s\'allotgen els equips per adaptar i distribuir els senyals de RTV i, si n\'hi ha, elements de serveis d\'accés sense fils (SAI).',
  purpose:'Hi arriben els cables de les antenes i hi comença la xarxa de distribució de RTV cap a les plantes.',
@@ -262,7 +298,7 @@ def({id:'rits', fam:'recinte', layer:'recintes', svc:'rtv', floor:5, zone:'comun
  example:'Quan un canal de TDT canvia de freqüència, l\'instal·lador ajusta l\'amplificador corresponent de la capçalera del RITS.',
  confusion:'El RITS no rep la fibra dels operadors: el seu paper principal és la RTV. RITI i RITS es comuniquen per la canalització principal. Al model es veu tancat amb dues portes abatibles: obre\'l des del panell.',
  nets:['cab_capt','xd_rtv'], canals:['canal_enllac_sup','canal_principal'], links:['riti']});
-def({id:'reg_enllac_sup', fam:'recinte', layer:'registres', svc:'rtv', floor:5, zone:'comuna (coberta)', parent:'rits',
+def({id:'reg_enllac_sup', fam:'recinte', layer:'registres', svc:'rtv', floor:ROOF, zone:'comuna (coberta)', parent:'rits',
  name:'Passamurs i registre d\'enllaç superior', sigla:'',
  what:'És l\'element que permet que el tub d\'enllaç superior travessi la paret del RITS sense filtracions, amb una caixa interior per accedir als cables.',
  purpose:'Fa l\'entrada segura dels cables de captació dins de l\'edificació.',
@@ -271,7 +307,7 @@ def({id:'reg_enllac_sup', fam:'recinte', layer:'registres', svc:'rtv', floor:5, 
  example:'En afegir una antena nova, el cable entra pel passamurs; no cal fer un forat nou a la paret.',
  confusion:'És un pas protegit, no un amplificador ni un punt de connexió.',
  nets:['cab_capt','cab_dab','cab_fm','cab_sat'], canals:['canal_enllac_sup'], links:['rits']});
-def({id:'capcalera', fam:'punt', layer:'equips', svc:'rtv', floor:5, zone:'comuna (coberta)', parent:'rits',
+def({id:'capcalera', fam:'punt', layer:'equips', svc:'rtv', floor:ROOF, zone:'comuna (coberta)', parent:'rits',
  name:'Equip de capçalera de RTV', sigla:'',
  what:'Són els equips que adapten els senyals de les antenes: amplificadors, filtres, font d\'alimentació i mesclador.',
  purpose:'Ajusta el nivell i la qualitat dels senyals perquè arribin bé a totes les preses. La xarxa de distribució de RTV comença a la sortida del mesclador.',
@@ -280,7 +316,7 @@ def({id:'capcalera', fam:'punt', layer:'equips', svc:'rtv', floor:5, zone:'comun
  example:'Un amplificador programable de la capçalera puja el nivell d\'un múltiplex de TDT que arribava feble als pisos baixos.',
  confusion:'La capçalera no té res a veure amb la fibra dels operadors i no és al RITI. Tampoc és un PAU.',
  nets:['cab_capt','cab_dab','cab_fm','xd_rtv'], links:['antena','antena_dab','antena_fm','rits']});
-def({id:'torre', support:true, fam:'punt', layer:'equips', svc:'rtv', floor:5, zone:'comuna (coberta)',
+def({id:'torre', support:true, fam:'punt', layer:'equips', svc:'rtv', floor:ROOF, zone:'comuna (coberta)',
  name:'Torre de gelosia triangular (suport d\'antenes)', sigla:'',
  what:'Torre d\'acer galvanitzat de secció triangular, amb tres muntants units per travessers horitzontals i diagonals, ancorada a la coberta amb una placa base i perns. Fa 6 m des del paviment de la coberta fins a la placa superior.',
  purpose:'Eleva les antenes per sobre dels obstacles de la coberta i sosté el màstil, la parabòlica i els cables.',
@@ -289,7 +325,7 @@ def({id:'torre', support:true, fam:'punt', layer:'equips', svc:'rtv', floor:5, z
  example:'Abans de pujar-hi, l\'instal·lador comprova la placa base, els perns i la tensió dels tres tirants.',
  confusion:'La torre és un suport mecànic: no capta ni transporta senyal. Les mesures del model són didàctiques; en una obra real cal seguir el càlcul i les instruccions del fabricant.',
  links:['mastil','tirants','parabola','cab_capt','cab_dab','cab_fm','cab_sat']});
-def({id:'mastil', support:true, fam:'punt', layer:'equips', svc:'rtv', floor:5, zone:'comuna (coberta)',
+def({id:'mastil', support:true, fam:'punt', layer:'equips', svc:'rtv', floor:ROOF, zone:'comuna (coberta)',
  name:'Màstil tubular de les antenes', sigla:'',
  what:'Tub d\'acer galvanitzat encaixat a la part alta de la torre i subjectat amb brides en U a dues plaques guia. Té un tap a l\'extrem superior.',
  purpose:'Sosté les tres antenes terrestres separades verticalment, cadascuna amb la seva brida.',
@@ -298,7 +334,7 @@ def({id:'mastil', support:true, fam:'punt', layer:'equips', svc:'rtv', floor:5, 
  example:'Si cal reorientar l\'antena TDT, s\'afluixa la seva brida al màstil i es gira sense tocar la DAB ni l\'FM.',
  confusion:'Al model, entre els elements de dues antenes consecutives hi ha almenys 1 m de separació vertical; és un criteri de disseny del simulador, no una cita normativa.',
  links:['torre','antena','antena_dab','antena_fm']});
-def({id:'tirants', support:true, fam:'punt', layer:'equips', svc:'rtv', floor:5, zone:'comuna (coberta)',
+def({id:'tirants', support:true, fam:'punt', layer:'equips', svc:'rtv', floor:ROOF, zone:'comuna (coberta)',
  name:'Tirants de la torre (3 a 120°)', sigla:'',
  what:'Tres cables d\'acer galvanitzat que van des de les orelles de la part alta de la torre fins a tres ancoratges a la coberta, separats 120°. Cada tirant té guardacaps, grapes, un tensor i una funda groga de senyalització a la part baixa.',
  purpose:'Estabilitzen la torre davant del vent i en limiten les oscil·lacions.',
@@ -307,7 +343,7 @@ def({id:'tirants', support:true, fam:'punt', layer:'equips', svc:'rtv', floor:5,
  example:'En el manteniment anual es revisa que els tensors no estiguin rovellats i que els tres tirants tinguin una tensió semblant.',
  confusion:'Els tirants són d\'acer i no porten senyal: no s\'han de confondre amb els cables coaxials, que són negres i baixen per la torre.',
  links:['torre']});
-def({id:'antena', fam:'punt', layer:'equips', svc:'rtv', floor:5, zone:'comuna (coberta)', main:true,
+def({id:'antena', fam:'punt', layer:'equips', svc:'rtv', floor:ROOF, zone:'comuna (coberta)', main:true,
  name:'Antena TDT (Yagi UHF amb reflector de panell)', sigla:'',
  what:'Antena directiva de televisió digital terrestre amb un reflector de panell de varetes, un dipol a la caixa de connexió taronja i files de directors sobre dos bums longitudinals. Inspirada en antenes comercials del tipus Televes, sense marques.',
  purpose:'Capta els canals de TDT de la banda UHF que arriben des del repetidor.',
@@ -316,7 +352,7 @@ def({id:'antena', fam:'punt', layer:'equips', svc:'rtv', floor:5, zone:'comuna (
  example:'L\'antena s\'orienta cap al repetidor que dona servei a la zona; una mala orientació afecta tots els habitatges.',
  confusion:'L\'antena no és la xarxa de distribució: és l\'origen del senyal de TDT. Els directors van davant del dipol i el reflector, darrere.',
  nets:['cab_capt'], canals:['canal_enllac_sup'], links:['mastil','capcalera']});
-def({id:'antena_dab', fam:'punt', layer:'equips', svc:'rtv', floor:5, zone:'comuna (coberta)',
+def({id:'antena_dab', fam:'punt', layer:'equips', svc:'rtv', floor:ROOF, zone:'comuna (coberta)',
  name:'Antena DAB de 3 elements (polarització vertical)', sigla:'',
  what:'Antena de ràdio digital per a la banda III amb tres elements verticals sobre un bum horitzontal: reflector, dipol plegat central amb caixa taronja i director.',
  purpose:'Capta les emissores de ràdio digital DAB, que s\'emeten amb polarització vertical.',
@@ -325,7 +361,7 @@ def({id:'antena_dab', fam:'punt', layer:'equips', svc:'rtv', floor:5, zone:'comu
  example:'Si els elements estiguessin horitzontals, l\'antena rebria molt menys senyal, perquè la DAB s\'emet en vertical.',
  confusion:'Els elements verticals no són un error de muntatge: indiquen polarització vertical.',
  nets:['cab_dab'], canals:['canal_enllac_sup'], links:['mastil','capcalera']});
-def({id:'antena_fm', fam:'punt', layer:'equips', svc:'rtv', floor:5, zone:'comuna (coberta)',
+def({id:'antena_fm', fam:'punt', layer:'equips', svc:'rtv', floor:ROOF, zone:'comuna (coberta)',
  name:'Antena FM (dipol circular)', sigla:'',
  what:'Dipol d\'FM doblegat en forma d\'anella horitzontal, amb la caixa de connexió taronja a l\'obertura de l\'anella i un braç de subjecció al màstil.',
  purpose:'Capta la ràdio FM (87,5–108 MHz) de manera gairebé igual en totes les direccions.',
@@ -334,7 +370,7 @@ def({id:'antena_fm', fam:'punt', layer:'equips', svc:'rtv', floor:5, zone:'comun
  example:'Com que és gairebé omnidireccional, no cal orientar-la cap a un repetidor concret.',
  confusion:'És una antena diferent de la de TDT: l\'FM treballa en una banda molt més baixa i té cable i entrada propis.',
  nets:['cab_fm'], canals:['canal_enllac_sup'], links:['mastil','capcalera']});
-def({id:'parabola', support:true, fam:'punt', layer:'equips', svc:'rtv', floor:5, zone:'comuna (coberta)', optional:true,
+def({id:'parabola', support:true, fam:'punt', layer:'equips', svc:'rtv', floor:ROOF, zone:'comuna (coberta)', optional:true,
  name:'Antena parabòlica offset', sigla:'',
  what:'Reflector parabòlic offset (de focus desplaçat) de color clar, amb suport posterior, brides a la torre i un braç frontal que sosté l\'LNB. El centre del reflector és a 1 m sobre el paviment de la coberta.',
  purpose:'Concentra els senyals de satèl·lit en l\'LNB. En un reflector offset, el focus queda per sota del feix i el braç no fa ombra al senyal.',
@@ -343,7 +379,7 @@ def({id:'parabola', support:true, fam:'punt', layer:'equips', svc:'rtv', floor:5
  example:'El reflector sembla gairebé vertical, però apunta cap amunt: en una antena offset, el feix arriba amb un angle més alt que la inclinació del plat.',
  confusion:'La parabòlica no amplifica: només reflecteix i concentra. El component electrònic és l\'LNB.',
  nets:['cab_sat'], canals:['canal_enllac_sup'], links:['lnb','torre']});
-def({id:'lnb', fam:'punt', layer:'equips', svc:'rtv', floor:5, zone:'comuna (coberta)', optional:true,
+def({id:'lnb', fam:'punt', layer:'equips', svc:'rtv', floor:ROOF, zone:'comuna (coberta)', optional:true,
  name:'LNB (convertidor de baix soroll)', sigla:'LNB',
  what:'Capçal amb botzina i cos de plàstic situat al focus de la parabòlica, mirant cap al reflector, amb un connector F de sortida.',
  purpose:'Capta els senyals concentrats pel reflector, els amplifica amb poc soroll i els converteix a freqüència intermèdia (FI) perquè puguin anar per cable coaxial.',
@@ -354,33 +390,33 @@ def({id:'lnb', fam:'punt', layer:'equips', svc:'rtv', floor:5, zone:'comuna (cob
  nets:['cab_sat'], links:['parabola','cab_sat']});
 
 /* ---------------- Elements per planta ---------------- */
-if (MODEL==='edifici') for (const f of [1,2,3,4]) {
+if (MODEL==='edifici') for (const f of FLOORS) {
   const P = FLOORNAME(f), A = `${ORD[f]} A`, B = `${ORD[f]} B`, ALL = floorUnitsTxt(f);
   def({id:`rs_${f}`, fam:'recinte', layer:'registres', svc:'all', floor:f, zone:'comuna', rs:true, container:true, lid:true, main: f===2,
    name:`Registre secundari — ${P}`, sigla:'',
    what:'És una caixa de la zona comuna de la planta, intercalada en la canalització principal.',
    purpose:'Hi ha els punts de distribució de la planta i en surten les canalitzacions secundàries cap als habitatges.',
    where:`${P}, distribuïdor comú, encastat a la cara del patinet d\'instal·lacions per on passa la canalització principal.`,
-   connects:'Allotja els derivadors de RTV, la caixa de segregació de fibra i la regleta de 10 parells del punt de distribució de parells.',
-   example:`A la ${P.toLowerCase()}, si obres la tapa veus els dos derivadors, la caixa de segregació, la mànega de parells amb el sangrat i la regleta d\'on surten les escomeses dels quatre habitatges (${ALL}).`,
-   confusion:'El registre secundari és la caixa; el punt de distribució és l\'element de connexió que hi ha a dins. Al model, cada registre secundari té tres punts de distribució: derivadors (RTV), caixa de segregació (fibra) i regleta (parells).',
-   nets:['xd_rtv','xd_fo','xd_pt'], canals:['canal_principal',`csc_${f}e`,`csc_${f}d`], links:[`rps_${f}e`,`rps_${f}d`]});
-  for(const [k,cs,us] of [['e','esquerra','AD'],['d','dreta','BC']]){
+   connects:'Allotja els derivadors de RTV, '+(CONF.star?'el pas dels cables de fibra de cada habitatge (sense connexions)':'la caixa de segregació de fibra')+' i la regleta de 10 parells del punt de distribució de parells.',
+   example:`A la ${P.toLowerCase()}, si obres la tapa veus els dos derivadors, ${CONF.star?'els cables de fibra en pas':'la caixa de segregació'}, la mànega de parells amb el sangrat i la regleta d\'on surten les escomeses ${nHab("de l'habitatge",'dels # habitatges')} (${ALL}).`,
+   confusion:'El registre secundari és la caixa; el punt de distribució és l\'element de connexió que hi ha a dins. Al model, cada registre secundari té '+(CONF.star?'dos punts de distribució: derivadors (RTV) i regleta (parells). La fibra, en estrella, hi passa sense connexions: el seu punt de distribució és al RITI.':'tres punts de distribució: derivadors (RTV), caixa de segregació (fibra) i regleta (parells).'),
+   nets:['xd_rtv','xd_fo','xd_pt'], canals:['canal_principal',...CSIDES.map(c=>`csc_${f}${c[0]}`)], links:CSIDES.map(c=>`rps_${f}${c[0]}`)});
+  for(const [k,cs,us] of CSIDES){ const two=us.length>1;
     const UU=[...us].map(s=>`${ORD[f]} ${s}`).join(' i ');
     def({id:`csc_${f}${k}`, fam:'canal', layer:'canalitzacions', svc:'all', floor:f, zone:'comuna',
      name:`Canalització secundària, tram comunitari (${cs}) — ${P}`, sigla:'',
      what:`Són quatre tubs de Ø25 mm, un per a cada servei (RTV, fibra òptica, parells o parells trenats i coaxial de TBA), que van pel sostre del distribuïdor des del registre secundari fins al registre de pas del costat ${cs}.`,
-     purpose:`Porten junts els cables de dispersió dels dos habitatges d'aquest costat (${UU}) fins al punt on es reparteixen.`,
+     purpose:`Porten junts els cables de dispersió ${two?'dels dos habitatges':"de l'habitatge"} d'aquest costat (${UU}) fins al punt on es reparteixen.`,
      where:`${P}, sostre del distribuïdor comú, entre el registre secundari i el registre de pas.`,
-     connects:`Registre secundari → registre de pas. Pel tub de RTV hi passen quatre coaxials (dos per habitatge); pel de fibra i pel de parells, una escomesa per habitatge; el de TBA queda de reserva.`,
-     example:`Si cal canviar l'escomesa de fibra del ${[...us].map(s=>`${ORD[f]} ${s}`)[0]}, s'estira des del registre de pas sense tocar els cables de l'altre habitatge.`,
-     confusion:'El diàmetre del tram comunitari depèn del nombre de PAU que atén (Ø25, Ø32 o Ø40 mm): aquí n\'atén dos, per això Ø25 mm. Els tubs d\'accés a cada habitatge són una altra part de la canalització secundària.',
+     connects:`Registre secundari → registre de pas. Pel tub de RTV hi passen ${two?'quatre':'dos'} coaxials (dos per habitatge); pel de fibra i pel de parells, una escomesa per habitatge; el de TBA queda de reserva.`,
+     example:`Si cal canviar l'escomesa de fibra del ${[...us].map(s=>`${ORD[f]} ${s}`)[0]}, s'estira des del registre de pas sense tocar els cables ${two?"de l'altre habitatge":'dels altres serveis'}.`,
+     confusion:'El diàmetre del tram comunitari depèn del nombre de PAU que atén (Ø25, Ø32 o Ø40 mm): aquí n\'atén '+NUM[us.length]+', per això Ø25 mm. Els tubs d\'accés a cada habitatge són una altra part de la canalització secundària.',
      nets:[...[...us].flatMap(s=>[`xs_rtv_${f}${s}`,`xs_fo_${f}${s}`,`xs_pt_${f}${s}`])], links:[`rs_${f}`,`rps_${f}${k}`]});
     def({id:`rps_${f}${k}`, fam:'recinte', layer:'registres', svc:'all', floor:f, zone:'comuna', container:true, lid:true,
      name:`Registre de pas de la canalització secundària (${cs}) — ${P}`, sigla:'',
      what:'És una caixa de registre de pas tipus A (360 × 360 × 120 mm) encastada a la paret del distribuïdor, prop del sostre.',
      purpose:'Separa el tram comunitari de la canalització secundària dels tubs d\'accés a cada habitatge i permet estirar els cables per trams curts.',
-     where:`${P}, paret del distribuïdor, sobre la mitgera entre el ${UU.replace(' i ',' i el ')}.`,
+     where:`${P}, paret del distribuïdor, sobre la mitgera ${two?`entre el ${UU.replace(' i ',' i el ')}`:`del ${UU}, al costat de la terrassa comunitària`}.`,
      connects:`Hi arriben per un lateral els quatre tubs del tram comunitari i en surten pel fons, per dins de la paret, els tres tubs d'accés de cada habitatge (${UU}). Els cables hi passen sense connexions.`,
      example:'Per passar un cable nou fins a un habitatge, l\'instal·lador obre aquest registre i el registre de terminació de xarxa, i estira el cable només pel tub d\'accés.',
      confusion:'No és un registre secundari: no hi ha cap punt de distribució ni cap connexió, només hi passen cables.',
@@ -391,27 +427,27 @@ if (MODEL==='edifici') for (const f of [1,2,3,4]) {
    what:`Són dispositius passius, un per cada cable de distribució, que treuen una part del senyal cap als habitatges de la planta i deixen passar la resta cap avall. Al model: derivadors de 4 sortides de la sèrie F (exemple: Televes ref. ${TAPF[f].ref}, ${TAPF[f].db} dB, 109 × 54 × 18 mm).`,
    purpose:'Fan la realització física del punt de distribució de RTV: uneixen la xarxa de distribució amb la de dispersió.',
    where:`Dins del registre secundari de la ${P.toLowerCase()}.`,
-   connects:`Entrada i sortida de pas: cable de distribució. Sortides de derivació (quatre): un cable cap a cada habitatge de la planta (${ALL}) per cada derivador.${f===1?' Com que és la darrera planta del recorregut, la sortida de pas s\'acaba amb una càrrega.':''}`,
+   connects:`Entrada i sortida de pas: cable de distribució. Sortides de derivació (quatre): un cable cap a cada habitatge de la planta (${ALL}) per cada derivador${CONF.nh<4?'; les sortides lliures es tanquen amb una càrrega de 75 Ω':''}.${f===1?' Com que és la darrera planta del recorregut, la sortida de pas s\'acaba amb una càrrega.':''}`,
    example:`Els dos cables que arriben al PAU del ${A} surten de dos derivadors diferents, un per cada cable de distribució.`,
    confusion:'El derivador no és el registre secundari (és dins seu) i no és un amplificador: no afegeix senyal, la reparteix.',
    more:['Per què cada planta porta un derivador diferent',
-     `El senyal baixa des de la capçalera del RITS, a la coberta, pels cables de distribució. A cada planta, el derivador en treu una part cap als habitatges (pèrdua de derivació) i deixa passar la resta cap avall amb una petita pèrdua de pas (uns 2-3 dB). Com més avall és la planta, més metres de cable i més derivadors ha travessat el senyal, i hi arriba amb menys nivell. Per igualar el nivell a les preses de tots els habitatges, les plantes altes, més a prop de la capçalera, porten derivadors amb més pèrdua de derivació, i a mesura que es baixa se'n posen de menys pèrdua: 4a planta 24 dB (ref. 519345), 3a 20 dB (519344), 2a 16 dB (519343) i 1a 12 dB (519342). Dit a l'inrevés: des de la planta baixa, cada planta que es puja porta més pèrdua. La 1a planta és la darrera del recorregut i la sortida de pas es tanca amb una càrrega de 75 Ω (ref. 4061). Aquesta planta: ${TAPF[f].db} dB nominals; derivació mesurada ${TAPF[f].der} dB i pas ${TAPF[f].pas} dB (terrestre / satèl·lit). Els valors exactes s'han de calcular al projecte amb els nivells de la capçalera i les longituds reals de cable.`],
-   nets:['xd_rtv',...SIDES.map(s=>`xs_rtv_${f}${s}`)], canals:['canal_principal',`csc_${f}e`,`csc_${f}d`], links:[`rs_${f}`]});
-  def({id:`cseg_${f}`, fam:'punt', layer:'punts', svc:'fo', floor:f, zone:'comuna', rs:true, parent:`rs_${f}`,
+     `El senyal baixa des de la capçalera del RITS, a la coberta, pels cables de distribució. A cada planta, el derivador en treu una part cap als habitatges (pèrdua de derivació) i deixa passar la resta cap avall amb una petita pèrdua de pas (uns 2-3 dB). Com més avall és la planta, més metres de cable i més derivadors ha travessat el senyal, i hi arriba amb menys nivell. Per igualar el nivell a les preses de tots els habitatges, les plantes altes, més a prop de la capçalera, porten derivadors amb més pèrdua de derivació, i a mesura que es baixa se'n posen de menys pèrdua: ${llista([...FLOORS].reverse().map((g,i)=>`${g}a${i?'':' planta'} ${TAPF[g].db} dB (${i?'':'ref. '}${TAPF[g].ref})`))}. Dit a l'inrevés: des de la planta baixa, ${NF>4?'com més amunt és la planta, més pèrdua porta el derivador':'cada planta que es puja porta més pèrdua'}. La 1a planta és la darrera del recorregut i la sortida de pas es tanca amb una càrrega de 75 Ω (ref. 4061). Aquesta planta: ${TAPF[f].db} dB nominals; derivació mesurada ${TAPF[f].der} dB i pas ${TAPF[f].pas} dB (terrestre / satèl·lit). Els valors exactes s'han de calcular al projecte amb els nivells de la capçalera i les longituds reals de cable.`],
+   nets:['xd_rtv',...SIDES.map(s=>`xs_rtv_${f}${s}`)], canals:['canal_principal',...CSIDES.map(c=>`csc_${f}${c[0]}`)], links:[`rs_${f}`]});
+  if(!CONF.star) def({id:`cseg_${f}`, fam:'punt', layer:'punts', svc:'fo', floor:f, zone:'comuna', rs:true, parent:`rs_${f}`,
    name:`Caixa de segregació de fibra òptica — ${P}`, sigla:'',
    what:'És la realització física del punt de distribució òptic: una caixa on es fan els empalmaments entre les fibres de distribució de la planta i els cables d\'escomesa dels habitatges.',
    purpose:'Separa les fibres que es queden a la planta. Les fibres de les plantes superiors hi passen sense tallar (fibres en pas). Guarda bucles de reserva.',
    where:`Dins del registre secundari de la ${P.toLowerCase()}.`,
-   connects:`Xarxa de distribució de fibra ↔ cables d\'escomesa de dispersió cap als quatre habitatges (${ALL}).`,
+   connects:`Xarxa de distribució de fibra ↔ cables d\'escomesa de dispersió cap ${nHab("a l'habitatge",'als # habitatges')} (${ALL}).`,
    example:`L\'instal·lador troba a la caixa l\'empalmament etiquetat «${A}»; si cal, el pot refer sense tocar les fibres de les altres plantes.`,
    confusion:'No és una ONT ni un equip actiu: no transforma el senyal, només uneix i ordena fibres.',
    nets:['xd_fo'], canals:['canal_principal'], links:[`rs_${f}`]});
   def({id:`bucle_${f}`, fam:'punt', layer:'punts', svc:'pt', floor:f, zone:'comuna', rs:true, parent:`rs_${f}`,
    name:`Punt de distribució de parells (regleta de 10 parells) — ${P}`, sigla:'',
-   what:`És una regleta Krone de 10 parells on acaben els 10 parells extrets de la mànega de distribució (sangrat), que hi entren per sota. Per dalt en surten les escomeses de 2 parells dels quatre habitatges (${ALL}); els parells 9 i 10 queden lliures.`,
+   what:`És una regleta Krone de 10 parells on acaben els ${CONF.ppf} parells extrets de la mànega de distribució (sangrat), que hi entren per sota. Per dalt en surten les escomeses de 2 parells ${nHab("de l'habitatge",'dels # habitatges')} (${ALL}); ${PT_FREE===1?`el parell ${CONF.ppf} queda lliure`:`els parells ${llista(Array.from({length:PT_FREE},(_,i)=>String(2*CONF.nh+1+i)))} queden lliures`}.`,
    purpose:'Separa la xarxa de distribució (mànega comuna) de la de dispersió (un cable per habitatge) i deixa parells de reserva a la planta.',
    where:`Dins del registre secundari de la ${P.toLowerCase()}, a la dreta de la canalització principal.`,
-   connects:'Parells del sangrat de la mànega de 50 parells → regleta → cables d\'escomesa de 2 parells cap al PAU de cada habitatge (parells 1-2: A; 3-4: B; 5-6: C; 7-8: D).',
+   connects:'Parells del sangrat de la mànega de '+CONF.pt+' parells → regleta → cables d\'escomesa de 2 parells cap al PAU de cada habitatge (parells '+SIDES.map((s,i)=>`${2*i+1}-${2*i+2}: ${s}`).join('; ')+').',
    example:'Si un veí demana una tercera línia, s\'aprofita un parell lliure de la regleta i un fil nou fins al seu PAU.',
    confusion:'Nombre de regletes de planta segons el RD 346/2011: total de parells ÷ plantes ÷ 10, arrodonit per excés. El model en mostra una per planta per simplificar.',
    nets:['xd_pt'], canals:['canal_principal'], links:[`rs_${f}`,'pi_pt']});
@@ -669,13 +705,31 @@ function defUnit(u) {
    confusion:'L\'ordinador no forma part de la ICT ni de la xarxa interior: s\'hi connecta.', links:[`bat_dat_d1_${U}`,`router_${U}`]});
 }
 for (const u of UNITS) defUnit(u);
+/* fibra en estrella: textos dels elements que canvien (no hi ha caixes de segregació) */
+if (CONF.star) {
+  Object.assign(EL.xd_fo, {name:'Xarxa de distribució de fibra òptica (en estrella)',
+   what:`Són ${CONF.N} cables d'escomesa de dues fibres (Ø3,8 mm), un per a cada habitatge, que surten del panell de sortida del registre principal òptic (RITI) i pugen junts per la canalització principal.`,
+   purpose:'Fan arribar a cada habitatge les seves fibres sense cap empalmament pel camí. Són comunes per a tots els operadors.',
+   where:'RITI → tub de fibra de la canalització principal → registres secundaris, on cada cable passa de llarg cap a la canalització secundària.',
+   connects:'Panell de sortida del punt d\'interconnexió òptic → PAU de fibra de cada habitatge. El punt de distribució coincideix amb el d\'interconnexió, al RITI: als registres secundaris no hi ha caixa de segregació.',
+   example:'Si s\'avaria la fibra del 2n A, se substitueix el seu cable sencer, del RITI al PAU, i la resta d\'habitatges no es queda sense servei.',
+   confusion:'En estrella, la distribució (vertical) i la dispersió (fins a l\'habitatge) són el mateix cable. En arbre-branca hi ha un sol cable multifibra i, a cada planta, una caixa de segregació on s\'empalmen les escomeses.'});
+  EL.canal_principal.confusion+=' Amb la fibra en estrella, pel tub de fibra hi passen tants cables com habitatges hi ha per sobre.';
+  EL.pi_fo.confusion+=' Amb la fibra en estrella, aquest punt fa també de punt de distribució òptic.';
+  for (const u of UNITS) Object.assign(EL[`xs_fo_${u.id}`], {
+   what:`És el tram final del cable d'escomesa òptica del ${u.name} (dues fibres, Ø3,8 mm): el mateix cable que surt del RITI passa pel registre secundari i continua fins a la roseta òptica de l'habitatge.`,
+   where:`Registre secundari de la ${FLOORNAME(u.f).toLowerCase()} (en pas) → tub de fibra de la canalització secundària → registre de terminació de xarxa.`,
+   connects:'Panell de sortida del RITI → roseta òptica (PAU), sense empalmaments al registre secundari.',
+   example:`Per comprovar la fibra del ${u.name}, el tècnic mesura entre el connector «${u.name}» del RITI i el PAU: no hi ha cap punt intermedi.`,
+   links:[`rs_${u.f}`,`pau_fo_${u.id}`,'pi_fo']});
+}
 
 /* ---------------- Fitxes sense representació 3D ---------------- */
 def({id:'ritu', fam:'recinte', layer:'recintes', svc:'all', floor:null, noModel:true, zone:'—',
  name:'Recinte d\'instal·lacions de telecomunicació únic', sigla:'RITU',
  what:'És un únic recinte que acumula les funcions del RITI i del RITS.',
- purpose:'La normativa l\'admet en edificis de fins a tres plantes i planta baixa amb un màxim de deu PAU, i en conjunts de cases unifamiliars.',
- where:'No es representa al model: aquest edifici té quatre plantes sobre la planta baixa i 16 PAU (més de deu), per això té RITI i RITS.',
+ purpose:'La normativa l\'admet en edificis de fins a tres plantes i planta baixa amb un màxim de setze PAU, i en conjunts de cases unifamiliars.',
+ where:`No es representa al model: aquest edifici té ${NUMF[NF]} plantes sobre la planta baixa i ${CONF.N} PAU. ${CONF.recinte==='RITU'?'Amb aquestes mides la norma admetria un RITU, però el model fa servir RITI i RITS perquè es puguin estudiar els dos recintes.':CONF.recinte?'Supera els límits del RITU i té RITI i RITS (la norma també admetria un RITU ampliat, el RITU-A, amb el doble d\'amplada).':'Supera els límits del recinte únic, per això té RITI i RITS.'}`,
  connects:'Allotjaria alhora els registres principals i la capçalera de RTV.',
  example:'Un edifici de planta baixa i dues plantes amb sis habitatges podria tenir un sol RITU.',
  confusion:'El RITU no és un tercer recinte: és una alternativa que substitueix RITI i RITS quan la normativa ho permet.'});
@@ -689,7 +743,7 @@ def({id:'ritm', fam:'recinte', layer:'recintes', svc:'all', floor:null, noModel:
  confusion:'Un RITM no és un tipus nou de recinte amb una altra funció: és una manera de construir-lo.'});
 
 /* ---------------- RITS detallat: elements nous ---------------- */
-const RD = o => def(Object.assign({floor:5, zone:'comuna (RITS)', parent:'rits', svc:'rtv', links:[]}, o));
+const RD = o => def(Object.assign({floor:ROOF, zone:'comuna (RITS)', parent:'rits', svc:'rtv', links:[]}, o));
 RD({id:'rits_porta', fam:'recinte', layer:'recintes', parent:null, openOf:'rits', svc:'all', zone:'comuna (coberta)',
  name:'Porta metàl·lica del RITS',
  what:'Porta d\'una fulla de xapa d\'acer amb bastiment, tres frontisses, maneta per les dues cares, pany amb clau i reixeta de ventilació a la part baixa.',
@@ -1073,9 +1127,9 @@ Object.assign(EL.canal_enllac_sup, {
 Object.assign(EL.xd_rtv, {
  what:'Són els dos cables coaxials que surten del repartidor de la capçalera, al RITS, i baixen per la canalització principal passant per tots els registres secundaris.',
  purpose:'Reparteix el senyal de ràdio i televisió per totes les plantes. Comença a les sortides del repartidor de la capçalera i acaba als derivadors.',
- where:'RITS (tub corrugat de sortida) → tub de RTV de la canalització principal → registres secundaris de la 4a a la 1a planta.',
+ where:'RITS (tub corrugat de sortida) → tub de RTV de la canalització principal → registres secundaris de la '+NF+'a a la 1a planta.',
  connects:'Uneix les dues sortides del repartidor de la capçalera amb els derivadors de cada planta. El darrer derivador de cada cable té la sortida final tancada amb una càrrega.',
- canals:['rits_corr_out','canal_principal'], links:['cap_rep','deriv_1','deriv_2','deriv_3','deriv_4']});
+ canals:['rits_corr_out','canal_principal'], links:['cap_rep',...FLOORS.map(f=>`deriv_${f}`)]});
 EL.canal_principal.links.push('rits_corr_out');
 
 RD({id:'cab_sat2_int', fam:'xarxa', layer:'xarxes', tram:'capt', tech:'coax', optional:true,
@@ -1087,7 +1141,7 @@ RD({id:'cab_sat2_int', fam:'xarxa', layer:'xarxes', tram:'capt', tech:'coax', op
  example:"Si només falla el satèl·lit al cable de distribució 2, es comprova aquest cable i l'amplificador de FI 2.",
  confusion:"És un cable independent del de satèl·lit A: cada sortida de l'LNB té el seu.",
  canals:['rits_corr_in'], links:['rits_ff','cap_fi_2','cab_sat2']});
-def({id:'cab_sat2', fam:'xarxa', layer:'xarxes', svc:'rtv', tram:'capt', tech:'coax', floor:5, zone:'comuna (coberta)', optional:true,
+def({id:'cab_sat2', fam:'xarxa', layer:'xarxes', svc:'rtv', tram:'capt', tech:'coax', floor:ROOF, zone:'comuna (coberta)', optional:true,
  name:"Cable coaxial de l'LNB · sortida B (exterior, PE negre)", sigla:'',
  what:"Segon cable coaxial d'exterior, de polietilè negre, que surt de la sortida B de l'LNB doble. Porta la FI de satèl·lit.",
  purpose:"Porta la segona FI de satèl·lit fins al RITS, on l'amplifica l'amplificador de FI 2.",
@@ -1145,7 +1199,7 @@ Object.assign(EL.capcalera, {
 Object.assign(EL.xd_rtv, {what:"Són els dos cables coaxials que surten de la capçalera, al RITS, i baixen per la canalització principal passant per tots els registres secundaris. Cadascun porta els senyals terrestres i una FI de satèl·lit.",
  purpose:"Reparteix el senyal de ràdio i televisió per totes les plantes. Comença a les sortides de la capçalera i acaba als derivadors.",
  connects:"Uneix les dues sortides de la capçalera amb els derivadors de cada planta. El darrer derivador de cada cable té la sortida final tancada amb una càrrega.",
- links:['cap_mix','deriv_1','deriv_2','deriv_3','deriv_4']});
+ links:['cap_mix',...FLOORS.map(f=>`deriv_${f}`)]});
 EL.rits.connects=EL.rits.connects.replace('capçalera i repartidor','capçalera (amplificadors, amplificadors de FI i mesclador)');
 EL.cab_dab_int.vt.B={connects:"Unió F‑F del registre d'enllaç → entrada del mòdul amplificador de DAB (banda III)."};
 EL.cab_fm_int.vt.B={connects:"Unió F‑F del registre d'enllaç → entrada del mòdul amplificador d'FM."};
@@ -1174,7 +1228,7 @@ const CONCEPTS = [
  ['Tram de xarxa i tecnologia', '<b>Alimentació, distribució, dispersió i interior</b> descriuen la funció del tram dins de la instal·lació. <b>Fibra òptica, coaxial i parells trenats</b> descriuen el mitjà de transmissió. Un mateix tram pot tenir cables de tecnologies diferents.'],
  ['Els quatre trams', '<b>Alimentació:</b> de l\'operador fins al punt d\'interconnexió (RITI) o, en RTV, de les antenes a la capçalera.<br><b>Distribució:</b> del punt d\'interconnexió o la capçalera fins als punts de distribució de cada planta.<br><b>Dispersió:</b> del punt de distribució fins al PAU de cada habitatge.<br><b>Interior d\'usuari:</b> del PAU fins a les BAT, en estrella.'],
  ['Zones de la ICT', '<b>Exterior:</b> arqueta d\'entrada i canalització externa.<br><b>Comuna:</b> del punt d\'entrada general fins als PAU.<br><b>Privada:</b> xarxa interior de cada usuari (després del PAU).'],
- ['RITU', 'Recinte únic que acumula les funcions de RITI i RITS. Admès en edificis de fins a tres plantes i planta baixa amb un màxim de deu PAU, i en conjunts unifamiliars. No s\'aplica a l\'edifici del model.'],
+ ['RITU', 'Recinte únic que acumula les funcions de RITI i RITS. Admès en edificis de fins a tres plantes i planta baixa amb un màxim de setze PAU, i en conjunts unifamiliars. No s\'aplica a l\'edifici del model.'],
  ['RITM', 'Realització modular dels recintes amb armaris no propagadors de la flama, admesa en edificis de fins a 45 PAU i conjunts unifamiliars de fins a 20 PAU, amb les condicions de protecció corresponents.'],
  ['Derivador, repartidor i capçalera', '<b>Capçalera:</b> equips del RITS que adapten els senyals de les antenes. <b>Derivador:</b> a la zona comuna, treu senyal del cable de distribució cap als habitatges d\'una planta. <b>PAU + repartidor:</b> dins de l\'habitatge, en un sol element, rep els cables de dispersió (una entrada carregada) i reparteix el senyal cap a les preses.'],
  ['Preses de l\'habitatge', 'Dotació mínima en un habitatge: <b>RTV</b>, una presa per estància (excepte banys i trasters, mínim dues). <b>Parells trenats (RJ45)</b>, una presa a cada estància excepte banys i trasters; a la sala, una BAT doble a menys de 50 cm de la presa de fibra, i una altra BAT doble en una altra estància (aquí, el dormitori 1). <b>Coaxial de TBA</b>, dues preses en dues estàncies diferents. <b>Fibra òptica</b>, una presa a una estància principal, preferiblement la sala d\'estar. A prop del PAU, un registre de presa configurable.'],
@@ -1182,6 +1236,7 @@ const CONCEPTS = [
 ];
 
 /* ---------------- Activitats ---------------- */
+if (MODEL==='edifici') CONCEPTS.push(['Fibra en estrella o en arbre-branca',`<b>Estrella:</b> un cable de dues fibres per habitatge, directe del RITI al PAU; el registre secundari és només un lloc de pas. El RD 346/2011 la preveu fins a ${FO_STAR_MAX} PAU (amb més, només si la canalització principal ho permet i el projecte ho justifica).<br><b>Arbre-branca:</b> un sol cable multifibra puja per l'edifici i a cada planta una caixa de segregació en separa les fibres i les empalma amb les escomeses.<br>Aquest edifici té ${CONF.N} PAU i la fibra és en ${CONF.star?'estrella':'arbre-branca'}.`]);
 const QUIZ = [
  {type:'pick', q:'Localitza el RITI al model o a la llista d\'elements.', ok:id=>id==='riti',
   hint:id=> id==='rits' ? 'Has triat el RITS, el recinte superior de la coberta (RTV). El RITI és el recinte inferior, a la planta baixa.' : id==='rp_fo'||id==='rp_pt' ? 'Has triat un registre principal, que és a dins del RITI. Selecciona el local sencer.' : 'Aquest no és el RITI. Busca un local a la planta baixa, al costat del vestíbul, d\'on surt la canalització principal.',
@@ -1224,15 +1279,21 @@ const SIMPLIFICATIONS = [
   "«Senyal»: els polsos que recorren els cables són una animació didàctica. El color indica la tecnologia i el moviment el sentit, però no la velocitat real ni el nivell del senyal.",
   "L'entorn (carrer, arbres, muntanyes, cel i posició del sol) és ambientació: no correspon a cap lloc real.",
  'Model didàctic simplificat. La configuració real depèn del projecte i de la normativa aplicable.',
- 'Els tubs tenen el diàmetre normatiu (RD 346/2011). Fora del RITS, caixes i alguns equips petits estan ampliats per poder-los veure i seleccionar (no el PAU de fibra, els adaptadors i connectors SC/APC ni el multiplexor, que són a mida real); els cables, en canvi, tenen el diàmetre real d\'una referència comercial documentada: coaxial RG-6 Ø6,6 mm (també latiguillos i RITS), escomesa de 2 fibres Ø3,8 mm, cable de distribució de fibra Ø8 mm (el d\'un cable interior de 48 fibres, coherent amb el panell de sortida de 48 connectors), latiguillos de fibra Ø2 mm, mànega de 50 parells Ø14,4 mm, escomesa de 2 parells Ø4 mm i Cat 6 Ø6,2 mm. Els cables fins es poden seleccionar igualment: la zona de clic és un volum invisible més gruixut.',
+ 'Els tubs tenen el diàmetre normatiu (RD 346/2011). Fora del RITS, caixes i alguns equips petits estan ampliats per poder-los veure i seleccionar (no el PAU de fibra, els adaptadors i connectors SC/APC ni el multiplexor, que són a mida real); els cables, en canvi, tenen el diàmetre real d\'una referència comercial documentada: coaxial RG-6 Ø6,6 mm (també latiguillos i RITS), escomesa de 2 fibres Ø3,8 mm, '+(CONF.star?'escomesa de 2 fibres també a la distribució en estrella':CONF.fib===48?'cable de distribució de fibra Ø8 mm (el d\'un cable interior de 48 fibres, coherent amb el panell de sortida de 48 connectors)':'cable de distribució de fibra Ø10 mm (96 fibres, valor aproximat)')+', latiguillos de fibra Ø2 mm, mànega de '+CONF.pt+' parells Ø'+PT_D[CONF.pt]+' mm'+(CONF.pt===50?'':' (valor aproximat)')+', escomesa de 2 parells Ø4 mm i Cat 6 Ø6,2 mm. Els cables fins es poden seleccionar igualment: la zona de clic és un volum invisible més gruixut.',
  'Caixes terminals òptiques (CTO): totes tres tenen el mateix panell de 48 adaptadors. A les d\'operador es dibuixen 24 fibres (files 1 a 3) sense divisor òptic; a la realitat, la CTO d\'un operador sol rebre poques fibres i repartir-les amb un divisor. A cada caixa només es mostra oberta la safata superior, amb 12 empalmaments.',
  'Les corbes dels cables respecten el radi mínim de curvatura de cada tipus; els latiguillos dels equips fan corbes contínues, com un cable solt (RG-6 33 mm, fibra d\'escomesa 18 mm, fibra de distribució 80 mm, mànega 144 mm, Cat 6 25 mm). Dins dels tubs, cada cable segueix el camí del tub desplaçat, amb el mateix radi, i no en surt. Al RITS, dins dels corrugats d\'entrada i als ponts entre mòduls, i a l\'entrada dels cables de l\'operador a les CTO del RITI, algunes corbes queden per sota del mínim perquè l\'espai del model no dona per més.',
- 'Registre secundari: els coaxials van per carrils arran de la placa del fons i pugen junt a les parets; la fibra i els parells de dispersió hi passen per davant; els baixants entren i surten dels tubs en posicions fixes. Sangrat de la mànega: es representa una finestra de 16 cm amb la coberta oberta, 8 grups de parells en pas (en lloc dels 40, 30, 20 o 10 parells reals) i els 10 parells de la planta, trenats, que entren per sota a la regleta; les escomeses en surten per dalt.',
+ 'Registre secundari: els coaxials van per carrils arran de la placa del fons i pugen junt a les parets; la fibra i els parells de dispersió hi passen per davant; els baixants entren i surten dels tubs en posicions fixes. Sangrat de la mànega: es representa una finestra de 16 cm amb la coberta oberta, 8 grups de parells en pas (en lloc dels parells reals que hi passen) i els '+CONF.ppf+' parells de la planta, trenats, que entren per sota a la regleta; les escomeses en surten per dalt.',
  'Per defecte els cables tenen un aspecte real habitual: els dos coaxials de distribució de RTV es distingeixen pel color (cable 1 blanc, cable 2 negre, també a la dispersió), la fibra és groga i els connectors SC/APC verds. Les opcions «per tram» i «per tecnologia» són un codi didàctic d\'aquesta aplicació. Cap color és obligatori.',
  'Les canalitzacions tenen el nombre de tubs i el diàmetre del RD 346/2011; els tubs es dibuixen translúcids i llisos (sense corrugat), excepte a la coberta i al RITS.',
- 'Tots els habitatges tenen la mateixa distribució (sala d\'estar, cuina, dos dormitoris, bany i rebedor; els B, C i D són simètrics de l\'A respecte dels eixos de l\'edifici) i la dotació mínima de preses: 4 de RTV, 4 registres de parells trenats (2 amb BAT doble: sala i dormitori 1), 2 coaxials de TBA, 1 de fibra òptica a la sala i 1 registre configurable. Les preses de corrent properes no es dibuixen.',
+ 'Tots els habitatges tenen la mateixa distribució (sala d\'estar, cuina, dos dormitoris, bany i rebedor'+({1:'',2:'; el B és simètric',3:'; els B i C són simètrics',4:'; els B, C i D són simètrics'})[CONF.nh]+(CONF.nh>1?' de l\'A respecte dels eixos de l\'edifici':'')+') i la dotació mínima de preses: 4 de RTV, 4 registres de parells trenats (2 amb BAT doble: sala i dormitori 1), 2 coaxials de TBA, 1 de fibra òptica a la sala i 1 registre configurable. Les preses de corrent properes no es dibuixen.',
  'Les preses s\'han situat de manera orientativa. En un projecte real la posició depèn del mobiliari previst i de les distàncies que fixa la normativa.',
- 'La xarxa de distribució de fibra es mostra com un sol cable multifibra. Configuració escollida: empalmament a la caixa de segregació de cada planta i fibres en pas per a les altres plantes.',
+ CONF.star ? 'Fibra en estrella: un cable de dues fibres per habitatge, sense empalmaments, des del registre principal òptic del RITI fins al PAU. El RD 346/2011 (annex II, 3.3.4) ho preveu fins a 20 PAU. Al panell de sortida tots els cables entren per un sol premsaestopes i les safates es dibuixen igual que amb un cable multifibra.'
+  : 'La xarxa de distribució de fibra es mostra com un sol cable multifibra. Configuració escollida: empalmament a la caixa de segregació de cada planta i fibres en pas per a les altres plantes.',
+ ...(CONF.N>20 ? ['Amb més de 20 PAU el RD 346/2011 recomana que el registre principal òptic sigui un armari de tipus rack de 19″; el model hi manté les caixes murals.'] : []),
+ ...(FPU===1 ? ['El panell de sortida de fibra té 48 connectors: amb aquest nombre d\'habitatges només s\'hi dibuixa el primer dels dos connectors de cada un.'] : []),
+ ...(CONF.tubs===8 ? ['Amb més de 30 PAU la canalització principal necessita un càlcul específic al projecte: al model hi ha els tubs mínims de la norma, tots en una sola vertical.'] : []),
+ ...(NF>4 ? ['Derivadors: amb més de quatre plantes, els valors de derivació es reparteixen per trams de plantes. En un projecte real s\'han de calcular, i pot caldre més nivell a la sortida de la capçalera.'] : []),
+ ...(TERR.length ? ['Terrassa comunitària: ocupa l\'espai dels habitatges que no hi ha a cada planta. No té cap element de la ICT.'] : []),
  'La xarxa comuna de parells segueix l\'opció de cables de parells del RD 346/2011 (mànega multiparell i regletes), la més habitual en edificis existents; la xarxa interior és de parells trenats.',
  'No es representa la xarxa de distribució i dispersió coaxial de TBA (es considera que no hi ha operador de cable: el tub de la canalització secundària queda amb fil guia). Sí que es representa la xarxa interior coaxial de TBA fins al PAU + repartidor 2D del registre de terminació de xarxa, amb l\'entrada tancada amb una càrrega de 75 Ω. No es representa la xarxa d\'accés sense fils (SAI). La presa de terra i l\'alimentació elèctrica només es detallen al RITS.',
  'Els envans interiors es mostren opacs fins a mitja alçada i translúcids fins al sostre, per veure l\'interior i la franja alta dels tubs interiors, que hi van tots encastats. També són translúcids, a la part alta, els extradossats que encasten els registres de terminació de xarxa i els secundaris; per això es veuen els tubs que hi passen. El RITI es representa tancat amb dues portes abatibles, com un armari. El RITS és un recinte d\'obra amb porta metàl·lica; el sostre i la paret frontal es poden retirar des del panell «Configuració del RITS».',
@@ -1240,7 +1301,7 @@ const SIMPLIFICATIONS = [
  'RITS: els colors dels cables i tubs són els d\'una instal·lació real habitual (exterior PE negre, interior PVC blanc, corrugat negre, tub elèctric gris); és una tria de representació, no una obligació. Fora del RITS els cables tornen al codi de colors didàctic de la llegenda.',
  'RITS: els canals dels amplificadors monocanal (23, 26, 27, 29, 32, 34, 36, 38, 40 i 45) són d\'exemple. Els ponts F de 48 mm (ref. 5074) uneixen en Z l\'entrada o sortida superior d\'un mòdul amb la inferior del mòdul de la dreta; l\'ordre exacte s\'ha de verificar al manual d\'instal·lació.',
  'RITS: la posició de l\'anell de terra, del quadre i de les bases és una decisió del model. No s\'han verificat les dimensions mínimes, el nivell d\'il·luminació (lux), la renovació d\'aire ni la resistència de terra: el model no certifica el compliment del reglament.',
- 'Edifici: soterrani d\'aparcament (16 places), planta baixa amb vestíbul, RITI, local de serveis i botiga, quatre plantes de quatre habitatges (A, B, C i D) i coberta amb el RITS. La distribució s\'inspira en tipologies habituals d\'edificis plurifamiliars amb nucli d\'escala i ascensor centrals; és orientativa i no és un projecte arquitectònic ni comprova el CTE, l\'accessibilitat ni la normativa urbanística.',
+ 'Edifici: soterrani d\'aparcament (16 places), planta baixa amb vestíbul, RITI, local de serveis i botiga, '+NUMF[NF]+' plantes '+nHab("d'un habitatge",'de # habitatges')+' ('+llista(SIDES)+')'+(TERR.length?' amb terrassa comunitària':'')+' i coberta amb el RITS. La distribució s\'inspira en tipologies habituals d\'edificis plurifamiliars amb nucli d\'escala i ascensor centrals; és orientativa i no és un projecte arquitectònic ni comprova el CTE, l\'accessibilitat ni la normativa urbanística.',
  'L\'interior de tots els habitatges té la mateixa ICT. El 2n A té més mobiliari per fer-lo més reconeixible; la resta en tenen una versió bàsica. L\'ascensor es representa amb el pou, les portes de replà i la cabina, que apareix a la planta on es crida; no se\'n simula el moviment.'
 ];
 

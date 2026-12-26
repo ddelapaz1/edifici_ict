@@ -46,7 +46,7 @@ const GFX_ROOMS = MODEL==='cases' ? `
     c=p; id=0.0; float f=floor(p.y/3.0+0.0005), y=f*3.0;
     if(f<-0.5){ if(p.y<-3.05 || p.x<-8.0 || p.x>12.1 || p.z<-22.0 || p.z>4.75 || (p.x>8.0 && p.z>-12.0)) return 0.0;
       c=vec3(floor(p.x/5.0)*5.0+2.5,-0.5,floor(p.z/5.0)*5.0+2.5); id=-1.0; return 1.0; }
-    if(f>4.5 || abs(p.x)>7.76 || p.z<-14.76 || p.z>4.76) return 0.0;
+    if(f>${NF}.5 || abs(p.x)>7.76 || p.z<-14.76 || p.z>4.76) return 0.0;
     float ax=abs(p.x);
     if(f<0.5){ c=vec3(p.x<-2.1?-5.0:p.x<5.7?1.8:6.8, 2.6, floor(p.z/4.5)*4.5+2.25); id=p.x<-2.1?3.0:-2.0; return 1.0; }
     if(ax<2.1){ if(p.z<-8.0) return 0.0; c=vec3(0.0,y+2.65,p.z<-1.0?-4.0:2.2); id=-2.0; return 1.0; }

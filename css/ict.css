@@ -228,6 +228,29 @@ details.more summary{cursor:pointer;font-weight:600;color:var(--link);padding:6p
 dialog{color:var(--tx);background:#0C2933;border:1px solid var(--line);border-radius:16px;max-width:800px;width:calc(100% - 32px);max-height:85vh;padding:20px 26px;box-shadow:0 30px 90px rgba(0,0,0,.5)}
 dialog::backdrop{background:rgba(3,16,21,.62)}
 dialog h2{margin-top:0;font-size:1.4rem}
+/* finestra de configuració de l'edifici (js/config.js) */
+#dlgConf h3{margin:16px 0 7px;font-size:1rem}
+#dlgConf .cgrid{display:grid;grid-template-columns:1.15fr 1fr;gap:26px}
+#dlgConf .cgrid h3:first-child{margin-top:0}
+#dlgConf .cseg{display:flex;gap:6px}
+#dlgConf .cseg button{flex:1;min-width:0;height:46px;padding:0;font-size:1.1rem;font-weight:600}
+#dlgConf .cfo{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+#dlgConf .cfo button{display:flex;flex-direction:column;align-items:flex-start;gap:3px;text-align:left;padding:10px 12px;height:auto}
+#dlgConf .cfo span{font-size:.84rem;line-height:1.3;font-weight:400}
+#dlgConf [data-ck][aria-pressed="true"]{background:var(--fo);color:var(--foT);border-color:var(--fo)}
+#dlgConf [data-ck]:disabled{opacity:.42;cursor:not-allowed}
+#dlgConf p.small{margin:8px 0 0}
+#cfPrev svg{display:block;width:100%;height:auto}
+#cfPrev text{fill:var(--tx2);font-size:11px;text-anchor:middle}
+#cfPrev .u{fill:#2C6170;stroke:#8FB4BF}#cfPrev .t{fill:none;stroke:var(--green);stroke-dasharray:3 3;opacity:.7}
+#cfPrev .g{fill:#1A3F4B}#cfPrev .s{fill:#0F323D}#cfPrev .r{fill:var(--link)}#cfPrev .l{stroke:#8FB4BF;stroke-width:1.5}
+#cfPrev .f path{fill:none;stroke:var(--fo);stroke-width:1.2}#cfPrev .f .k{stroke-width:3.5}#cfPrev .f circle{fill:var(--fo)}#cfPrev .f .b{fill:#0C2933;stroke:var(--fo);stroke-width:1.4}
+#cfSum{margin:8px 0 0;font-size:.92rem}
+#cfSum div{display:flex;justify-content:space-between;gap:12px;padding:5px 0;border-top:1px solid var(--line)}
+#cfSum dt{color:var(--tx2)}#cfSum dd{margin:0;font-weight:600;text-align:right}
+#dlgConf .cact{display:flex;justify-content:flex-end;gap:10px;margin:20px 0 0}
+#dlgConf .cact button{min-height:44px;padding:0 20px}
+@media (max-width:700px){ #dlgConf{padding:16px} #dlgConf .cgrid{grid-template-columns:1fr;gap:14px} #dlgConf .cseg{gap:4px} #cfPrev svg{max-height:190px} }
 .concept{border-bottom:1px solid var(--line);padding:8px 0}
 .sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 .hidden{display:none!important}

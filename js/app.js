@@ -309,64 +309,208 @@ function buildEnclosures(){
 
 /* ---------- punt d'interconnexió òptic: caixes terminals òptiques (CTO) murals ----------
    Tres CTO apilades dins del registre principal òptic: a dalt, la de l'edifici (panell de sortida, etiqueta blava);
-   a sota, una per operador (repartidor d'entrada, etiqueta taronja). Cada CTO té un cos principal (empalmaments)
-   i un compartiment lateral (connectors), premsaestopes al costat esquerre i a la base, i els latiguillos grocs
-   pugen pel canal de la dreta des de cada operador fins a la CTO de sortida. */
+   a sota, una per operador (repartidor d'entrada, etiqueta taronja). Com les reals, cada CTO té dues tapes:
+   - esquerra (frontissa a baix, s'abat cap endavant): el cable multifibra entra pel premsaestopes i es fixa a la brida; els
+     tubs passen a les safates d'empalmament, muntades a la tapa, on cada fibra es fusiona amb un pigtail. Els pigtails tornen
+     al cos (beina negra), s'enrotllen al rodet i es connecten per darrere als adaptadors del panell divisori;
+   - dreta (frontissa lateral): cara de connexió del panell, amb 48 adaptadors SC/APC femella (6 files × 8), on s'endollen els
+     latiguillos. Surten per la ranura de la base i pugen pel canal de la dreta fins a la CTO de sortida.
+   Coordenades locals de cada CTO: origen a la cantonada inferior esquerra del fons; x, y com l'escena i z cap enfora. */
 const CTO_FO = (()=>{
-  /* mides reals d'una CTO multioperador de 48 SC (p. ex. 450 × 180 × 150 mm): cos principal 300 mm + compartiment lateral 145 mm */
-  const x0=1.78, wm=0.30, ws=0.145, gap=0.005, zb=-4.725, zf=-4.575, zc=-4.65, h=0.18;
-  const xs=x0+wm+gap, gx=j=>xs+0.022+0.024*j;
-  const ops=[{y0:1.37, num:'598005', gz:-4.68, cords:[0,1,2]}, {y0:1.08, num:'570074', gz:-4.62, cords:[3,4]}];
-  for(const o of ops) o.gland=[x0-0.022, o.y0+0.065, o.gz];
-  return {x0, wm, ws, xs, gap, zb, zf, zc, h, gx, ops, outY0:1.66, cx:1.725, xr:xs+ws+0.025, out:[x0+0.06, 1.66+h+0.022, zc]};
+  /* mides d'una CTO multioperador de 48 SC: 450 × 180 × 150 mm (compartiment d'empalmaments 300 mm + connexions 145 mm) */
+  const x0=1.78, W=0.45, h=0.18, D=0.15, zb=-4.725, xp=0.305;
+  const ops=[{y0:1.37, num:'598005', z:0.028}, {y0:1.08, num:'570074', z:0.054}];
+  for(const o of ops) o.gland=[x0-0.022, o.y0+0.065, zb+o.z];
+  const outY0=1.66, out=[x0+0.06, outY0+h+0.022, zb+0.040];
+  /* graella del panell: files de dalt a baix i columnes de davant (1) cap al fons (8). Passos de 25,5 i 15,5 mm */
+  const row=p=>Math.floor((p-1)/8), col=p=>(p-1)%8, py=p=>0.09+(2.5-row(p))*0.0255, pz=p=>0.072+(3.5-col(p))*0.0155;
+  const mouth=xp+0.0047, mate=mouth-0.0127;   // boca de l'adaptador i pla d'acoblament
+  return {x0, W, h, D, zb, xp, ops, outY0, out, row, col, py, pz, mouth, mate};
 })();
+/* línies d'alta: [operador, port del repartidor, índex de l'habitatge a UNITS]. Cada habitatge té 2 fibres al panell de sortida
+   (ports 2i+1 i 2i+2: a l'edifici, una fila per planta). El port de l'operador és a la mateixa columna que el de sortida, i així
+   cada latiguillo va en un pla vertical propi i no se'n creua cap. */
+const ctoLines = () => MODEL==='cases' ? [[0,3,1],[0,7,3],[1,1,0]] : [[0,1,4],[0,5,10],[0,3,13],[1,1,0],[1,7,7]];
+const CTOG={};   // grups de les CTO: out, op0, op1
 let LASER_TEX=null;
 function laserTex(){ return canvasTex(128,112,(g,w,hh)=>{ g.clearRect(0,0,w,hh);
   const tri=(p,c)=>{ g.fillStyle=c; g.beginPath(); g.moveTo(w/2,p); g.lineTo(w-p*1.1,hh-p*0.75); g.lineTo(p*1.1,hh-p*0.75); g.closePath(); g.fill(); };
   tri(2,'#1A1A1A'); tri(14,'#F2C200');
   g.strokeStyle='#1A1A1A'; g.fillStyle='#1A1A1A'; g.lineWidth=4; g.beginPath(); g.arc(w/2,hh*0.64,7,0,7); g.fill();
   for(let a=0;a<8;a++){ const t=a*Math.PI/4; g.beginPath(); g.moveTo(w/2+Math.cos(t)*11,hh*0.64+Math.sin(t)*11); g.lineTo(w/2+Math.cos(t)*(a===0?40:18),hh*0.64+Math.sin(t)*(a===0?0:18)); g.stroke(); } }); }
-function ctoBox(y0, o){
-  const K=CTO_FO, {x0,wm,ws,xs,zb,zf,zc,h}=K, el='pi_fo', y1=y0+h;
-  const GREY=0xD3D8DC, DOOR=0xDDE2E5, HINGE=0xBCC3C9, ZAM=0xB4BBC1, DARK=0x2A2D31;
-  /* cossos i portes (la porta, lleugerament reculada, marca el junt perimetral) */
-  for(const [a,b] of [[x0,x0+wm],[xs,xs+ws]]){
-    rBox(el,a,b,y0,y1,zb,zf-0.005,GREY,'plastic',{pick:true,cast:true});
-    rBox(el,a+0.003,b-0.003,y0+0.003,y1-0.003,zf-0.006,zf,DOOR,'plastic');
-  }
-  /* frontisses del cos principal (a dalt i a baix, com les tapes abatibles reals) */
-  const nh=6; for(let i=0;i<nh;i++){ const cx=x0+0.03+i*(wm-0.06)/(nh-1);
-    for(const yy of [y1-0.003,y0+0.003]) rBox(el,cx-0.009,cx+0.009,yy-0.004,yy+0.004,zf-0.003,zf+0.003,HINGE,'plastic'); }
-  /* panys de clau triangular */
-  const lock=(x,y,r)=>{ rCyl(el,r,0.005,V(x,y,zf+0.002),V(0,0,1),ZAM,'zamak'); rCyl(el,r*0.5,0.006,V(x,y,zf+0.003),V(0,0,1),DARK,'zamakDark',{seg:3}); };
-  lock(x0+0.028,y1-0.03,0.009); lock(x0+wm-0.028,y1-0.03,0.009); lock(xs+0.025,y1-0.03,0.008);
-  /* passacables rodó del compartiment lateral */
-  rCyl(el,0.015,0.005,V(xs+ws/2,y0+h*0.5,zf+0.002),V(0,0,1),0xF1F3F4,'plastic'); rCyl(el,0.0085,0.006,V(xs+ws/2,y0+h*0.5,zf+0.003),V(0,0,1),DARK,'rubber');
-  /* etiqueta, marca de color i senyal de làser */
-  rPlane(el,0.12,0.036,V(x0+wm*0.46,y0+h*0.33,zf+0.001),V(0,0,1),textTex([o.num],{w:320,h:96,size:64,bold:[true],border:'#1A1A1A',bw:3}));
-  rBox(el,xs+ws-0.033,xs+ws-0.013,y0+0.015,y0+0.035,zf,zf+0.0015,o.tag,'plastic');
-  rBox(el,x0+0.015,x0+0.035,y0+0.015,y0+0.035,zf,zf+0.0015,o.tag,'plastic');
-  const lm=rPlane(el,0.03,0.026,V(xs+ws/2,y1-0.038,zf+0.001),V(0,0,1),LASER_TEX||(LASER_TEX=laserTex()),{decal:true});
-  lm.material.transparent=true; lm.material.depthWrite=false; lm.material.alphaTest=0.01; lm.renderOrder=1;
-  /* premsaestopes: dos al costat esquerre (cables d'operador o de distribució) i un a la base del compartiment lateral per latiguillo */
-  const gland=(pos,dir,r=0.008)=>{ const d=dir.clone().normalize();
-    rHex(el,r+0.004,0.006,pos.clone().addScaledVector(d,0.003),d,0xC9CED2,'plastic');
-    rCyl(el,r,0.016,pos.clone().addScaledVector(d,0.012),d,DARK,'rubber',{r2:r*0.75}); };
-  for(const z of [-4.68,-4.62]) gland(V(x0,y0+0.065,z),V(-1,0,0));
-  gland(V(x0,y0+0.125,zc),V(-1,0,0),0.006);
-  for(const j of o.cords) gland(V(K.gx(j),y0,zc),V(0,-1,0),0.005);
-  if(o.top) gland(V(o.top[0],y1,zc),V(0,1,0),0.007);
+/* mostreig d'una Bézier cúbica (fibres i tubs solts) */
+function bezS(p0,c0,c1,p1,n=10){ const c=new THREE.CubicBezierCurve3(...[p0,c0,c1,p1].map(p=>Array.isArray(p)?V(...p):p)), P=[],T=[],L=[]; let s=0;
+  for(let i=0;i<=n;i++){ const p=c.getPoint(i/n); if(i) s+=p.distanceTo(P[i-1]); P.push(p); T.push(c.getTangent(i/n)); L.push(s); }
+  return {P,T,L}; }
+const _I4=new THREE.Matrix4(), at4=(x,y,z)=>new THREE.Matrix4().makeTranslation(x,y,z);
+const pBox=(x0,x1,y0,y1,z0,z1,c)=>[new THREE.BoxGeometry(x1-x0,y1-y0,z1-z0),at4((x0+x1)/2,(y0+y1)/2,(z0+z1)/2),c];
+const pFib=(S,r,c,k=5)=>[sweepGeo(S,r,k),_I4,c];
+/* diverses peces de colors en una sola malla */
+function partsMesh(el, parts, o={}){ const m=ictMesh(mergeParts(parts),0xFFFFFF,el,Object.assign({std:{roughness:0.6,metalness:0,vertexColors:true}},o)); if(o.pick) G.pick.push(m); return m; }
+/* 48 adaptadors SC/APC (sense la tapa antipols, perquè es vegi la boca) en una sola geometria, compartida per les tres CTO */
+let CTO_AD=null;
+function ctoAdapters(){
+  if(CTO_AD) return CTO_AD;
+  const K=CTO_FO, q=scQuat(V(-1,0,0),UP), src=[], parts=[];
+  if(MODELS.adSC?.scene) MODELS.adSC.scene.traverse(n=>{ if(n.isMesh && n.material.name!=='tapa') src.push([n.geometry,n.matrixWorld,n.material.color.getHex()]); });
+  else { const B=(w,l,h,y,c)=>src.push([new THREE.BoxGeometry(w,l,h),at4(0,y,0),c]);   // reserva sense glTF
+    B(0.0155,0.0032,0.011,0.0016,SC_GREEN); B(0.0127,0.0222,0.0097,0.0143,SC_GREEN); B(0.0092,0.0004,0.0076,-0.0001,0x10301A); B(0.0026,0.0006,0.0026,-0.0002,0xF1EEE4); }
+  for(let p=1;p<=48;p++){ const M=new THREE.Matrix4().compose(V(K.mouth,K.py(p),K.pz(p)),q,V(1,1,1)); for(const [g,m,c] of src) parts.push([g,M.clone().multiply(m),c]); }
+  return CTO_AD=mergeParts(parts);
+}
+/* panell divisori, amb els 48 forats on encaixen els adaptadors (s'hi veu a través de la boca) */
+const CTO_HOLE=[0.0062,0.0047];   // mig alt (y) i mig ample (z): una mica menys que el cos de l'adaptador (12,7 × 9,7 mm)
+function ctoPanel(x,t,c){ const K=CTO_FO, s=new THREE.Shape(), z1=K.D-0.0005, y1=K.h-t, [a,b]=CTO_HOLE;   // forma en (−z, y), extrudida cap a x
+  s.moveTo(-z1,t); s.lineTo(-t,t); s.lineTo(-t,y1); s.lineTo(-z1,y1); s.closePath();
+  for(let p=1;p<=48;p++){ const u=-K.pz(p), v=K.py(p), h=new THREE.Path(); h.moveTo(u-b,v-a); h.lineTo(u-b,v+a); h.lineTo(u+b,v+a); h.lineTo(u+b,v-a); h.closePath(); s.holes.push(h); }
+  const g=new THREE.ExtrudeGeometry(s,{depth:t,bevelEnabled:false}); g.rotateY(Math.PI/2); return [g,at4(x,0,0),c]; }
+/* cara de connexió del panell: número de cada port a sobre de l'adaptador (els forats, transparents) */
+let CTO_NUM=null;
+function ctoNumTex(){ const K=CTO_FO, H=0.172, Wd=0.138; return CTO_NUM ||= canvasTex(1104,1376,(g,w,h)=>{ g.fillStyle='#DDE1E4'; g.fillRect(0,0,w,h); g.fillStyle='#2A2D31'; g.font='700 46px Arial, sans-serif'; g.textAlign='center'; g.textBaseline='middle';
+  for(let p=1;p<=48;p++) { const X=(0.003+Wd-K.pz(p))/Wd*w, Y=v=>(0.004+H-v)/H*h; g.fillText(String(p),X,Y(K.py(p)+0.0128)); g.clearRect(X-CTO_HOLE[1]/Wd*w,Y(K.py(p)+CTO_HOLE[0]),2*CTO_HOLE[1]/Wd*w,2*CTO_HOLE[0]/H*h); } }); }
+/* taula d'identificació de la cara interior de la tapa lateral: número de port (groc) i destinació */
+function ctoTableTex(cells){ return canvasTex(1000,1140,(g,w,h)=>{ g.fillStyle='#FFFFFF'; g.fillRect(0,0,w,h); g.textAlign='center'; g.textBaseline='middle';
+  const cw=w/8, ch=h/6; for(let p=1;p<=48;p++){ const x=CTO_FO.col(p)*cw, y=CTO_FO.row(p)*ch;
+    g.fillStyle='#F2D024'; g.fillRect(x,y,cw,58); g.strokeStyle='#4A4E52'; g.lineWidth=3; g.strokeRect(x,y,cw,ch);
+    g.fillStyle='#1A1A1A'; g.font='700 42px Arial, sans-serif'; g.fillText(String(p),x+cw/2,y+31);
+    const t=cells[p]; if(t){ g.font='600 40px Arial, sans-serif'; t.split('|').forEach((s,i,a)=>g.fillText(s,x+cw/2,y+58+(ch-58)*(i+0.5)/a.length,cw-10)); } } }); }
+/* colors normalitzats de 12 fibres i dels tubs */
+const FO12=[0x1E63C6,0xF07F14,0x2E9B3F,0x7A4A21,0x8A9097,0xF4F4F0,0xC62828,0x26282B,0xF2C200,0x7B3FA0,0xF08FB0,0x4FC3D9];
+const PIGTAIL=0xEDE6CC, CTO_WRAP=0x1C1D1F;
+/* safata d'empalmament (centre a l'origen, oberta cap a −z): fons, vora, rodet i, si open, 12 empalmaments amb protector */
+function ctoTray(parts, cx, cy, z, open){
+  const w=0.150, h=0.112, t=0.009, C=0xD5D9DB, C2=0xC3C9CD;
+  const rr=(P,x,y,r)=>{ P.moveTo(-x+r,-y); P.lineTo(x-r,-y); P.quadraticCurveTo(x,-y,x,-y+r); P.lineTo(x,y-r); P.quadraticCurveTo(x,y,x-r,y); P.lineTo(-x+r,y); P.quadraticCurveTo(-x,y,-x,y-r); P.lineTo(-x,-y+r); P.quadraticCurveTo(-x,-y,-x+r,-y); return P; };
+  const ex=(s,d)=>new THREE.ExtrudeGeometry(s,{depth:d,bevelEnabled:false,curveSegments:5});
+  const rim=rr(new THREE.Shape(),w/2,h/2,0.022); rim.holes.push(rr(new THREE.Path(),w/2-0.0015,h/2-0.0015,0.0205));
+  parts.push([ex(rr(new THREE.Shape(),w/2,h/2,0.022),0.0012),at4(cx,cy,z-0.0012),C],[ex(rim,t),at4(cx,cy,z-t),C]);
+  if(!open) return;
+  const B=(x0,x1,y0,y1,z0,z1,c)=>parts.push(pBox(cx+x0,cx+x1,cy+y0,cy+y1,z-z1,z-z0,c)), F=(S,r,c)=>{ for(const p of S.P) p.add(V(cx,cy,z)); parts.push(pFib(S,r,c)); };
+  const sx=-0.024, cyl=new THREE.CylinderGeometry(0.025,0.025,0.006,28); cyl.rotateX(Math.PI/2); parts.push([cyl,at4(cx+sx,cy,z-0.004),C2]);
+  for(let k=0;k<4;k++){ const a=Math.PI/4+k*Math.PI/2, g=new THREE.BoxGeometry(0.018,0.007,0.001); g.rotateZ(a); parts.push([g,at4(cx+sx+Math.cos(a)*0.030,cy+Math.sin(a)*0.030,z-0.0085),C]); }   // aletes que retenen les fibres
+  for(let i=0;i<=12;i++) for(const x of [0.017,0.041]) B(x,x+0.007,-0.0228+i*0.0038-0.0005,-0.0228+i*0.0038+0.0005,0.001,0.006,C2);   // pinta de 12 posicions
+  for(let i=0;i<12;i++){ const v=-0.0209+i*0.0038, c=FO12[i], rr2=0.0275+0.0006*i, d=-0.0025-0.0003*i, g=new THREE.CylinderGeometry(0.0013,0.0013,0.036,8); g.rotateZ(Math.PI/2);
+    parts.push([g,at4(cx+0.0325,cy+v,z-0.0035),0xE3EAEE]);                                                                        // protector termoretràctil
+    const ring=new THREE.TorusGeometry(rr2,0.0003,4,40); parts.push([ring,at4(cx+sx,cy,z+d),c]);                                  // reserva de fibra al rodet
+    F(bezS([sx,rr2,d],[sx+0.02,rr2,d],[-0.002,v,-0.0035],[0.0145,v,-0.0035],10),0.0003,c);                                       // fibra del cable
+    F(bezS([0.0505,v,-0.0035],[0.078,v,-0.0035],[0.078,-0.0465,d],[0.026,-0.0465+0.0004*i,d],14),0.00045,PIGTAIL);                 // pigtail
+    F(bezS([0.026,-0.0465+0.0004*i,d],[-0.01,-0.0465+0.0004*i,d],[-0.05,-0.0465+0.0003*i,d],[-0.073,-0.044+0.0004*i,-0.004],8),0.00045,PIGTAIL); }
+}
+/* k: nom del grup (out, op0, op1); o: {num, tag, cable:[punts locals del cable dins la caixa], cel: element del cable, n: ports
+   amb pigtail, trays: nombre de safates, cells: destinació de cada port} */
+function ctoBox(k, y0, o){
+  const K=CTO_FO, {W,h,D,xp}=K, el='pi_fo', t=0.003, zp=D-0.003;
+  const GREY=0xD3D8DC, DOOR=0xDDE2E5, HINGE=0xBCC3C9, ZAM=0xB4BBC1, DARK=0x2A2D31, Zf=V(0,0,1);
+  const g=CTOG[k]=new THREE.Group(); g.position.set(K.x0,y0,K.zb); (ROOT||scene).add(g);
+  const inner=f=>{ const n=G.meshes.length; f(); return G.meshes.slice(n); };
+  const flex=[], xh=xp-0.0015;
+  withRoot(g,()=>{
+    /* caixa buida (fons i quatre costats) i panell divisori */
+    partsMesh(el,[pBox(0,W,0,h,0,t,GREY),pBox(0,W,0,t,t,D-0.006,GREY),pBox(0,W,h-t,h,t,D-0.006,GREY),pBox(0,t,t,h-t,t,D-0.006,GREY),pBox(W-t,W,t,h-t,t,D-0.006,GREY),
+      ctoPanel(xh,t,GREY)],{pick:true,cast:true}).userData.leafNear='cto:'+k+':e';
+    /* ranura de sortida dels latiguillos, amb goma */
+    partsMesh(el,[pBox(0.358,0.432,-0.0015,t+0.001,0.012,0.134,HINGE),pBox(0.363,0.427,-0.002,t+0.0015,0.016,0.130,DARK)]);
+    /* premsaestopes: dos a l'esquerra (cables d'operador), un de petit i, a la CTO de sortida, un a dalt (cable de distribució) */
+    const gland=(pos,dir,r=0.008)=>{ rHex(el,r+0.004,0.006,pos.clone().addScaledVector(dir,0.003),dir,0xC9CED2,'plastic'); rCyl(el,r,0.016,pos.clone().addScaledVector(dir,0.012),dir,DARK,'rubber',{r2:r*0.75}); };
+    for(const z of [0.028,0.054]) gland(V(0,0.065,z),V(-1,0,0));
+    gland(V(0,0.125,0.041),V(-1,0,0),0.006);
+    if(o.top) gland(V(0.06,h,0.040),UP,0.007);
+  });
+  /* ---- tapa esquerra: s'abat cap endavant amb les safates ---- */
+  const door=(x,label,key,kind,open,f)=>{ const piv=new THREE.Group(); piv.position.set(x,0,zp); g.add(piv); const r={}; withRoot(piv,()=>f(r)); return {key:`cto:${k}:${key}`, of:el, needs:'rp_fo', label, piv, kind, base:0, open, shell:r.shell, inner:r.inner}; };
+  const lock=(x,y,r)=>{ rCyl(el,r,0.005,V(x,y,0.005),Zf,ZAM,'zamak'); rCyl(el,r*0.5,0.006,V(x,y,0.006),Zf,DARK,'zamakDark',{seg:3}); };
+  const LT=door(0,`CTO ${o.num}, safates d'empalmament`,'e','rotx',1.66,r=>{
+    const hs=[]; for(let i=0;i<6;i++){ const cx=0.03+i*0.048; for(const yy of [h-0.003,0.003]) hs.push(pBox(cx-0.009,cx+0.009,yy-0.004,yy+0.004,0,0.006,HINGE)); }
+    r.shell=rBox(el,0.001,xh,0.001,h-0.001,-0.003,0.003,DOOR,'plastic',{pick:true,cast:true}); partsMesh(el,hs);
+    lock(0.028,h-0.03,0.009); lock(0.272,h-0.03,0.009);
+    rPlane(el,0.12,0.036,V(0.138,h*0.33,0.004),Zf,textTex([o.num],{w:320,h:96,size:64,bold:[true],border:'#1A1A1A',bw:3}));
+    rBox(el,0.015,0.035,0.015,0.035,0.003,0.0045,o.tag,'plastic');
+    r.inner=inner(()=>{
+      const p=[]; for(let i=0;i<o.trays;i++) ctoTray(p,0.105+i*0.005,0.093,-0.012-i*0.0115,i===o.trays-1);
+      const zt=-0.012-o.trays*0.0115;
+      for(const y of [0.050,0.130]) p.push(pBox(0.012,0.022,y-0.004,y+0.004,zt,-0.003,0xB4BBC1),pBox(0.022,0.034+o.trays*0.005,y-0.003,y+0.003,-0.010,-0.003,0xB4BBC1));   // suport articulat de les safates
+      for(const x of [0.028,0.272]) p.push(pBox(x-0.009,x+0.009,h-0.039,h-0.021,-0.009,-0.003,GREY));                                                         // cos dels panys
+      p.push(pBox(0.002,xh-0.002,h-0.006,h-0.004,-0.006,-0.003,GREY));
+      partsMesh(el,p,{pick:true,cast:true});
+      /* beina negra dels pigtails, arran de la frontissa, i tubs i pigtails cap a cada safata */
+      const w=[pFib(bezS([0.205,0.016,-0.012],[0.15,0.016,-0.012],[0.09,0.016,-0.012],[0.034,0.016,-0.012],4),0.004,CTO_WRAP,10)];
+      for(let i=0;i<o.trays;i++){ const xe=0.032+i*0.005, ze=-0.016-i*0.0115;
+        w.push(pFib(bezS([0.036,0.016,-0.012],[0.012,0.016,-0.012],[0.004,0.044,ze],[xe,0.049,ze],12),0.0014,PIGTAIL,6));
+        w.push(pFib(bezS([0.009+i*0.0026,0.022,-0.012],[0.009+i*0.0026,0.05,-0.012],[xe-0.030,0.062,ze],[xe,0.062,ze],12),0.0010,FO12[i],6)); }
+      partsMesh(el,w); });
+  });
+  LT.inner.push(...inner(()=>withRoot(g,()=>{
+    const p=[], C2=0xC3C9CD;
+    /* rodet de reserva amb cinc aletes i les espires dels pigtails */
+    const cx=0.125, cy=0.108, cy1=new THREE.CylinderGeometry(0.031,0.031,0.020,28); cy1.rotateX(Math.PI/2); p.push([cy1,at4(cx,cy,0.013),C2]);
+    for(let i=0;i<5;i++){ const a=0.3+i*Math.PI*0.4, b=new THREE.BoxGeometry(0.030,0.011,0.002); b.rotateZ(a); p.push([b,at4(cx+Math.cos(a)*0.041,cy+Math.sin(a)*0.041,0.0235),C2]); }
+    for(let i=0;i<22;i++) p.push([new THREE.TorusGeometry(0.0335+(i*7%22)*0.0008,0.0006,4,44),at4(cx+Math.sin(i*2.1)*0.001,cy+Math.cos(i*1.7)*0.001,0.005+(i%8)*0.0022),PIGTAIL]);
+    /* brida que fixa el cable i cargol de l'element de reforç */
+    const [cp,cd]=o.clamp; p.push(pBox(cp[0]-0.007,cp[0]+0.007,cp[1]-0.008,cp[1]+0.008,t,cp[2]-0.002,GREY));
+    p.push(cd==='x' ? pBox(cp[0]-0.004,cp[0]+0.004,cp[1]-0.010,cp[1]+0.010,cp[2]+0.0035,cp[2]+0.0055,ZAM) : pBox(cp[0]-0.010,cp[0]+0.010,cp[1]-0.004,cp[1]+0.004,cp[2]+0.0035,cp[2]+0.0055,ZAM));
+    /* anella que agrupa els pigtails abans d'obrir-se cap als connectors */
+    p.push(pBox(0.186,0.200,0.090,0.094,t,0.036,CTO_WRAP),pBox(0.186,0.200,0.118,0.122,t,0.036,CTO_WRAP),pBox(0.186,0.200,0.090,0.122,0.034,0.036,CTO_WRAP));
+    /* connectors SC/APC posteriors i pigtails de 0,9 mm */
+    const q=new THREE.CylinderGeometry(0.0013,0.0032,0.027,8); q.rotateZ(Math.PI/2); const bx=new THREE.BoxGeometry(0.0245,0.009,0.0074);
+    for(let n=1;n<=o.n;n++){ const y=K.py(n), z=K.pz(n), xt=K.mate-SC_PLUG, a=n*2.4, r=0.0009*Math.sqrt(n), y1=0.106+r*Math.sin(a), z1=0.018+r*Math.cos(a);
+      p.push([bx,at4(K.mate-0.0127,y,z),SC_GREEN],[q,at4(xt+0.0135,y,z),0x9CCFB0]);
+      p.push(pFib(bezS([0.186,y1,z1],[0.215,y1,z1],[xt-0.034,y,z],[xt+0.001,y,z],10),0.00045,PIGTAIL,4)); }
+    for(let i=0;i<10;i++) p.push(pFib(bezS([cx+0.01,cy+0.036+i*0.0015,0.008+i%4*0.003],[cx+0.045,cy+0.038+i*0.001,0.012],[0.160,0.100+i*0.001,0.018],[0.187,0.101+i*0.001,0.014+i%4*0.003],10),0.0006,PIGTAIL,4));
+    p.push(pFib(bezS([0.214,0.022,0.040],[0.214,0.022,0.014],[0.175,0.030,0.012],[cx+0.012,cy-0.042,0.012],14),0.004,CTO_WRAP,10));   // beina: del rodet a la frontissa
+    /* tubs del cable, de la brida a la frontissa */
+    o.tubes.forEach((c,i)=>{ const [a,b]=o.strip, dx=0.0024*i; p.push(pFib(bezS([a[0],a[1]+(cd==='x'?0.0024*(i-1.5):0),a[2]+(i%2?0.001:-0.001)],b,[0.010+dx,0.030,0.034],[0.010+dx,0.024,0.045],16),0.0010,c,6)); });
+    partsMesh(el,p,{pick:true}).userData.leafNear=LT.key;
+    /* tros de cable dins de la caixa (pertany a la xarxa que hi arriba) */
+    const e=EL[o.cel]; ictMesh(sweepGeo(pathSamples(polyCurve(P(o.cable),0,0.03)),o.cr,10,0,Math.PI*2,null,true),cableColor(e.tram,e.tech,REAL.fo),o.cel,{cableLike:true,tram:e.tram,tech:e.tech,svc:e.svc,real:REAL.fo});
+    /* trams flexibles entre el cos i la tapa: es recalculen mentre s'obre (onMove) */
+    const fx=(a,ta,b,tb,r,c,rad)=>{ const S=th=>{ const cs=Math.cos(th), sn=Math.sin(th), R=v=>V(v[0],v[1]*cs-v[2]*sn,v[1]*sn+v[2]*cs), A=V(...a), B=R(b).add(V(0,0,zp)); return bezS(A,A.clone().add(V(...ta)),B.clone().sub(R(tb)),B,16); };
+      const m=ictMesh(sweepGeo(S(0),r,rad),c,el,{std:{roughness:0.6,metalness:0}}); flex.push(th=>{ const n=sweepGeo(S(th),r,rad), G0=m.geometry;
+        for(const at of ['position','normal']){ G0.attributes[at].array.set(n.attributes[at].array); G0.attributes[at].needsUpdate=true; } G0.computeBoundingSphere(); G0.computeBoundingBox(); }); };
+    fx([0.214,0.022,0.040],[0,0,0.035],[0.205,0.016,-0.012],[-0.030,0,0],0.004,CTO_WRAP,10);
+    o.tubes.forEach((c,i)=>fx([0.010+0.0024*i,0.024,0.045],[0,-0.004,0.035],[0.009+0.0026*i,0.022,-0.012],[0,0.022,0],0.0010,c,6));
+  })));
+  LT.onMove=l=>{ for(const f of flex) f(l.open*l.cur); };
+  regLeaf(LT);
+  /* ---- tapa dreta: connexions ---- */
+  const RT=door(W,`CTO ${o.num}, panell de connectors`,'d','rot',2.9,r=>{
+    const a=xh+t-W, b=-0.001, hs=[]; for(const y of [0.03,0.09,0.15]) hs.push(pBox(-0.004,0.003,y-0.010,y+0.010,-0.001,0.005,HINGE));
+    r.shell=rBox(el,a,b,0.001,h-0.001,-0.003,0.003,DOOR,'plastic',{pick:true,cast:true}); partsMesh(el,hs);
+    lock(a+0.020,h*0.5,0.008);
+    rBox(el,-0.033,-0.013,0.015,0.035,0.003,0.0045,o.tag,'plastic');
+    const lm=rPlane(el,0.03,0.026,V((a+b)/2,h-0.038,0.004),Zf,LASER_TEX||(LASER_TEX=laserTex()),{decal:true});
+    lm.material.transparent=true; lm.material.depthWrite=false; lm.material.alphaTest=0.01; lm.renderOrder=1;
+    r.inner=inner(()=>{ rPlane(el,0.122,0.139,V((a+b)/2+0.006,h/2,-0.0036),V(0,0,-1),ctoTableTex(o.cells)); partsMesh(el,[pBox(a+0.012,a+0.028,h/2-0.008,h/2+0.008,-0.009,-0.003,GREY)]); });
+  });
+  RT.inner.push(...inner(()=>withRoot(g,()=>{
+    rPlane(el,0.138,0.172,V(xh+t+0.0003,0.09,0.072),V(1,0,0),ctoNumTex()).material.alphaTest=0.5;
+    const m=ictMesh(ctoAdapters(),0xFFFFFF,el,{std:{roughness:0.4,metalness:0,vertexColors:true}}); G.pick.push(m); m.userData.leafNear=RT.key;
+    /* anelles guia al fons */
+    const p=[]; for(const y of [0.05,0.12]) p.push(pBox(0.398,0.400,y-0.006,y+0.006,t,0.030,CTO_WRAP),pBox(0.428,0.430,y-0.006,y+0.006,t,0.030,CTO_WRAP),pBox(0.398,0.411,y-0.006,y+0.006,0.028,0.030,CTO_WRAP),pBox(0.417,0.430,y-0.006,y+0.006,0.028,0.030,CTO_WRAP)); partsMesh(el,p);
+  })));
+  regLeaf(RT);
 }
 function buildRITIFibre(){
-  const K=CTO_FO;
-  ctoBox(K.outY0,{num:'SORTIDA', tag:0x2F6FDE, cords:[0,1,2,3,4], top:K.out});
-  for(const op of K.ops) ctoBox(op.y0,{num:op.num, tag:0xE07B24, cords:op.cords});
-  /* latiguillos: de la base de cada CTO d'operador, pel canal de la dreta, fins a la base de la CTO de sortida */
-  let n=0;
-  for(const op of K.ops) op.cords.forEach((j,i)=>{
-    const gx=K.gx(j), yl=op.y0-0.035-0.008*i, zi=-4.69+0.025*j, yt=K.outY0-0.04;
-    cable(`pi_fo_l${n++}`,'pi_fo',[[gx,op.y0-0.016,K.zc],[gx,yl,K.zc],[K.xr,yl,zi],[K.xr,yt,zi],[gx,yt,K.zc],[gx,K.outY0-0.016,K.zc]],{tram:'usr',tech:'fo'});
-  });
+  const K=CTO_FO, L=ctoLines(), lbl=u=>MODEL==='cases'?`casa|${u.n}`:u.name.replace(' ','|');
+  /* CTO de sortida: les 48 fibres del cable de distribució (6 tubs × 8), 2 per habitatge i la resta, usos comuns i reserva */
+  const co={}; UNITS.forEach((u,i)=>{ co[2*i+1]=co[2*i+2]=lbl(u); }); for(let p=2*UNITS.length+1;p<=48;p++) co[p]=p<=2*UNITS.length+2?'usos|com.':'res.';
+  ctoBox('out',K.outY0,{num:'SORTIDA', tag:0x2F6FDE, top:true, n:48, trays:4, cells:co, cel:'xd_fo', cr:CBL.foDist.d/2,
+    cable:[[0.06,K.h+0.02,0.040],[0.06,0.128,0.040]], clamp:[[0.06,0.145,0.040],'y'], strip:[[0.06,0.130,0.040],[0.06,0.070,0.042]], tubes:FO12.slice(0,4)});
+  /* CTO d'operador: cable de 24 fibres → 24 pigtails (files 1–3); les files 4–6 queden de reserva */
+  K.ops.forEach((op,i)=>{ const c={}; for(const [oi,p,ui] of L) if(oi===i) c[p]=lbl(UNITS[ui]);
+    ctoBox('op'+i,op.y0,{num:op.num, tag:0xE07B24, n:24, trays:2, cells:c, cel:'xal_fo', cr:CBL.foAlim.d/2,
+      cable:[[-0.02,0.065,op.z],[0.05,0.065,op.z]], clamp:[[0.030,0.065,op.z],'x'], strip:[[0.049,0.065,op.z],[0.105,0.060,op.z+0.004]], tubes:FO12.slice(0,2)}); });
+  /* latiguillos: del port del repartidor de l'operador al port de sortida de l'habitatge; tots dos extrems, amb connector SC/APC */
+  L.forEach(([oi,p,ui],n)=>{ const op=K.ops[oi], q=2*ui+1, z=K.zb+K.pz(p), R=0.02, xe=K.x0+K.mate, D=V(1,0,0);
+    const a=scPlug('pi_fo',V(xe,op.y0+K.py(p),z),D,UP), b=scPlug('pi_fo',V(xe,K.outY0+K.py(q),z),D,UP);
+    const xo=K.x0+0.376, xr=K.x0+0.476+0.010*oi, yl=op.y0-0.034, yt=K.outY0-0.042+0.014*oi, xi=K.x0+0.376+0.014*oi;
+    cable(`pi_fo_l${n}`,'pi_fo',[a,[xo,a[1],z,R],[xo,yl,z,R],[xr,yl,z,R],[xr,yt,z,R],[xi,yt,z,R],[xi,b[1],z,R],b],{tram:'usr',tech:'fo'}); });
+}
+/* enquadraments de la fitxa del punt d'interconnexió: obre la tapa de la CTO de sortida i hi porta la càmera */
+function ctoView(k){
+  const g=CTOG.out; if(!g) return; navPush(); ensureVisible('pi_fo');
+  const l=LEAF_BY_KEY['cto:out:'+(k==='safates'?'e':'d')]; if(!leafOpen(l)) toggleLeaf(l,true);
+  const [p,t]=k==='safates' ? [[0.22,0.44,0.66],[0.14,0.045,0.19]] : [[0.62,0.125,0.40],[0.335,0.085,0.075]];
+  g.updateWorldMatrix(true,false); flyTo(V(...p).applyMatrix4(g.matrixWorld),V(...t).applyMatrix4(g.matrixWorld)); renderInfo();
 }
 
 /* ---------- telefonia per parells (STDP, RD 346/2011 annex II, xarxa de cables de parells) ----------
@@ -1636,7 +1780,7 @@ function pickAt(cx,cy,{lookThrough=false,far=Infinity}={}){
     cand.push({id:d.el, dist:h.distance, m});
   }
   if(!cand.length){ pickAt.dist=Infinity; return null; }
-  const d0=cand[0].dist; pickAt.dist=d0;
+  const d0=cand[0].dist; pickAt.dist=d0; pickAt.near=cand[0].m.userData.leafNear;
   // dins d'una petita profunditat, prioritza punts/equips/cables sobre contenidors
   const win=cand.filter(c=>c.dist<=d0+0.45);
   const pr=id=>EL[id].support ? 2.5 : PRIO[EL[id].layer];   // suports (torre, màstil, tirants, reflector): per sota dels cables
@@ -1700,7 +1844,8 @@ function doubleAction(x,y){
   if(lh && lh.leaf){ toggleLeaf(lh.leaf); if(LEAFCHIP===lh.leaf) showLeafChip(lh.leaf); return; }
   const id=pickAt(x,y); if(!id) return;
   const oid=EL[id].openOf||id, ls=LEAF_OF[oid];
-  if(ls && ls.length===1) toggleLeaf(ls[0]);
+  if(LEAF_BY_KEY[pickAt.near]?.of===oid) toggleLeaf(LEAF_BY_KEY[pickAt.near]);   // interior d'una CTO: només la seva tapa
+  else if(ls && ls.length===1) toggleLeaf(ls[0]);
   else if(ls && ls.length){ setOpen(oid,!isOpen(oid)); applyVisibility(); renderInfo(); announce(`${EL[oid].name}: ${isOpen(oid)?'obert':'tancat'}.`); }
 }
 /* xip flotant per a portes d'arquitectura (no són elements de la ICT) */
@@ -1895,7 +2040,8 @@ function renderInfo(){
    <div class="actions">
     <button data-act="center" ${e.noModel||!sceneReady?'disabled':''}>Centrar</button>
     <button data-act="conn">Veure connexions</button>
-    ${canOpen?`<button data-act="open" class="primary" aria-pressed="${isOpen(openId)}">${isOpen(openId)?'Tancar':'Obrir'} ${openId==='rits'?'la porta':(G.doors||[]).some(d=>d.of===openId)&&EL[openId].layer==='recintes'?'les portes':EL[openId].layer==='recintes'?'el recinte':'la tapa'}</button>`:''}
+    ${canOpen?`<button data-act="open" class="primary" aria-pressed="${isOpen(openId)}">${isOpen(openId)?'Tancar':'Obrir'} ${openId==='rits'?'la porta':(G.doors||[]).some(d=>d.of===openId)&&EL[openId].layer==='recintes'?'les portes':EL[openId].layer==='recintes'?'el recinte':openId==='pi_fo'?'totes les CTO':'la tapa'}</button>`:''}
+    ${id==='pi_fo'&&sceneReady?'<button data-act="cto" data-cto="safates">Veure les safates d\'empalmament</button><button data-act="cto" data-cto="panell">Veure els 48 connectors SC/APC</button>':''}
     ${e.fam==='canal'&&!e.noModel?`<button data-act="opencanal">${S.openCanal.has(id)?'Tancar el tram':'Obrir el tram (veure cables)'}</button>`:''}
     <button data-act="desel">Desseleccionar</button>
    </div>
@@ -2205,6 +2351,7 @@ function bindEvents(){
     if(a.dataset.act==='center'){ ensureVisible(id); frameEl(id); }
     if(a.dataset.act==='conn') showConnections(id);
     if(a.dataset.act==='desel') select(null);
+    if(a.dataset.act==='cto') ctoView(a.dataset.cto);
     if(a.dataset.act==='open'){ const oid=EL[id].openOf||id; setOpen(oid,!isOpen(oid)); applyVisibility(); renderInfo(); announce(`${EL[oid].name}: ${isOpen(oid)?'obert':'tancat'}.`); }
     if(a.dataset.act==='opencanal'){ S.openCanal.has(id)?S.openCanal.delete(id):S.openCanal.add(id); applyMaterials(); renderInfo(); }
   });
@@ -2332,6 +2479,8 @@ const _sp=new THREE.Sphere();
 function cullBegin(){
   if(!OCC.cs) occBoxes(); occAssign();
   for(const c of OCC.cs) if(occClosed(c)) for(const m of c.items) if(m.visible){ m.visible=false; HID.push(m); }
+  /* interior de les CTO amb la tapa tancada */
+  for(const l of LEAVES) if(l.inner && l.cur<0.001 && l.shell.visible && l.shell.material.opacity>=1) for(const m of l.inner) if(m.visible){ m.visible=false; HID.push(m); }
   scene.updateMatrixWorld();   // el renderer no ho torna a fer (matrixWorldAutoUpdate=false)
   const cp=camera.position, k=(VIEW_H||renderer.domElement.clientHeight)/2/Math.tan(camera.fov*Math.PI/360), sel=S.selected;
   for(let i=0;i<SMALL_MESHES.length;i++){
@@ -2772,7 +2921,8 @@ function slideDoor(key,label,x,y0,z,w,h,dx,mat,flags){
   const me=new THREE.Mesh(new THREE.BoxGeometry(w,h,0.04),mat); me.position.set(0,h/2,0); piv.add(me); ud(me,Object.assign({kind:'arch',archLeaf:true},flags)); G.arch.push(me);
   return regLeaf({key,label,piv,kind:'slide',base:x,open:dx,arch:true,flags});
 }
-function leafOpen(l){ if(S.leaf.has(l.key)) return S.leaf.get(l.key); return l.of ? elOpenDefault(l.of) : false; }
+/* needs: fulla que és dins d'un registre; es tanca si se'n tanca la tapa (i torna a la seva posició quan s'obre) */
+function leafOpen(l){ if(l.needs && !isOpen(l.needs)) return false; if(S.leaf.has(l.key)) return S.leaf.get(l.key); return l.of ? elOpenDefault(l.of) : false; }
 function leavesTick(dt){   // retorna si alguna fulla s'ha mogut
   let mv=false;
   for(const l of LEAVES){
@@ -2782,6 +2932,7 @@ function leavesTick(dt){   // retorna si alguna fulla s'ha mogut
     if(l.kind==='rot') l.piv.rotation.y = l.base + l.open*l.cur;
     else if(l.kind==='rotx') l.piv.rotation.x = l.open*l.cur;
     else if(l.kind==='slide') l.piv.position.x = l.base + l.open*l.cur;
+    l.onMove?.(l);
   }
   return mv;
 }

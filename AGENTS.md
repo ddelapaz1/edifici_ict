@@ -100,6 +100,9 @@ Bloque «RENDIMENT» antes de `loop()` en `js/app.js`:
   lados y por encima de la cubierta. `flightTick()` comparte el bucle del visor y solicita fotogramas al mover la
   cámara. La mira sigue el centro óptico aunque un panel desplace la proyección; clic selecciona y E abre o cierra.
 
+- **Hojas (`regLeaf`)**, campos opcionales: `needs` (registro que debe estar abierto; si se cierra, la hoja también), `inner` + `shell`
+  (mallas que no se dibujan con la hoja cerrada) y `onMove(l)` (geometría que sigue a la hoja, como las fibras flexibles de las CTO).
+
 ### Motor gráfico (`js/grafics.js`)
 
 - `gfxFrame(changed)` dibuja cada fotograma en HDR: escena → AO → resplandor y contorno de la selección → mapa de tonos. Con la
@@ -128,7 +131,7 @@ Bloque «RENDIMENT» antes de `loop()` en `js/app.js`:
 |---|---|
 | Arquitectura del edificio | `buildArchitecture()` y siguientes (`buildGroundFloor`, `buildResidentialFloor`…) |
 | ICT general, RITI, registros secundarios | `buildICT()` |
-| CTO de fibra del RITI | `CTO_FO`, `ctoBox()`, `buildRITIFibre()` |
+| CTO de fibra del RITI (dos tapas practicables por caja: bandejas de fusión y panel de 48 SC/APC) | `CTO_FO`, `ctoLines()` (altas), `ctoBox()`, `ctoTray()`, `ctoAdapters()`, `buildRITIFibre()`, `ctoView()`; hojas `cto:out\|op0\|op1:e\|d` |
 | Repartidores Krone (STDP) | `KR`, `kroneModule()`, `kroneColumn()`, `buildRITIPairs()` |
 | Viviendas y RTR (PAU, roseta, multiplexor) | `buildUnit()`, `buildInterior()`, `MUX`, `rj45()` |
 | Red interior (tubos, cables y registros de paso `rpas_*` datos y fibra, `rpc1_*` RTV, `rpc2_*` TBA) | `CXR`, `cxRoute()`, `cxCheck()`, `buildBranchTube()`, `buildCoaxBranch()`, `buildCoaxRegs()` (`js/coaxial.js`); cables de datos y fibra en `buildInterior()`; mediera y tabiques: `partyWall()`, `buildPartitions()` |

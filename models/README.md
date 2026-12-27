@@ -20,6 +20,16 @@ procedural. Convenis: metres; origen al centre de l'aresta inferior de la cara p
 | PAU de fibra òptica, ref. 231502 (119 × 94 × 33 mm; 97 mm amb els adaptadors) | `pau_fo.glb` | `src/pau_fo.blend` |
 | Adaptador SC/APC simplex amb tapa autoblocant (12,7 × 9,7 × 25,4 mm; marc 15,5 × 11 × 3,2 mm) | `adaptador_sc.glb` | `src/adaptador_sc.blend` |
 | Connector SC/APC simplex de latiguillo (grip 9,0 × 7,4 mm, 52 mm amb la mànega) | `sc_apc.glb` | `src/sc_apc.blend` |
+| Antena UHF DAT BOSS, ref. 149921 (1142 × 560 × 736 mm; angles aproximats) | `antena_uhf.glb` | `src/antena_uhf.blend` |
+| Antena DAB de 3 elements, ref. 1050 (bum 560 mm, reflector 840 mm) | `antena_dab.glb` | `src/antena_dab.blend` |
+| Antena FM circular, ref. 1201 (Ø500 mm) | `antena_fm.glb` | `src/antena_fm.blend` |
+| Parabòlica offset ISD 830, ref. 793102 (747 × 833 mm) | `parabolica.glb` | `src/parabolica.blend` |
+| LNB doble, ref. 747802 | `lnb.glb` | `src/lnb.blend` |
+| ONT, ref. 769507 (143 × 107 × 34 mm) | `ont.glb` | `src/ont.blend` |
+| Regleta de 10 parells, ref. 2172 (122,5 × 21 × 40 mm) | `regleta.glb` | `src/regleta.blend` |
+| Caixa de segregació de fibra, ref. 231301 (153 × 214 × 67 mm) | `caixa_fo.glb` | `src/caixa_fo.blend` |
+| PAU repartidor de 5 sortides, ref. 519535 (176 × 54 × 18 mm) | `pau_rtv5.glb` | `src/pau_rtv5.blend` |
+| PAU repartidor de 6 sortides, ref. 519536 (176 × 54 × 18 mm) | `pau_rtv6.glb` | `src/pau_rtv6.blend` |
 
 ## Regenerar el T12
 
@@ -161,9 +171,37 @@ python3 models/src/scripts/pau_fo_serigrafia.py
 /Applications/Blender.app/Contents/MacOS/Blender --factory-startup -b -P models/src/scripts/sc_apc_model.py
 ```
 
+El PAU és buit i té l'interior modelat (rodet, pestanyes, pinta d'empalmaments i suport dels adaptadors, a partir de les fotos del
+fabricant); la tapa va en materials a part (`tapa` i `etiqueta`) perquè la web la pugui obrir. Les fibres les dibuixa `js/interiors.js`.
 PAU: origen al centre de la cara posterior; buits `sc1`…`sc4` (boca exterior de cada sortida, a la base; 1 i 2 a la
 fila davantera) i `entrada_d` / `entrada_e` (pretallat lateral superior per a l'escomesa). Adaptador: origen al centre de
 la boca exterior, eix cap endins (+Y en glTF), cara ampla segons X; buits `sc` (pla d'acoblament, a 12,7 mm) i
 `interior`; la tapa autoblocant té el material `tapa`, que la web treu (`recolor {tapa: null}`) quan hi ha connector.
 Connector: origen a la punta de la virola, cable cap a +Y en glTF; buits `tip` i `cable` (a 52 mm).
 `scAdapter()` i `scPlug()` orienten els models (eix i cara ampla) i tenen reserva procedural.
+
+## Regenerar antenes, parabòlica, LNB, ONT, regleta i caixa de segregació
+
+Les mides, preses dels plànols i les fitxes del fabricant, són dins de cada generador: no cal cap DXF. Els vuit scripts d'aquest
+grup i el dels PAU 5/6 comparteixen `comu.py` (materials, primitives, connector F, brida i exportació; punts `(x, d, z)` en mm, amb
+`d` cap endavant).
+
+```bash
+for m in antena_uhf antena_dab antena_fm parabolica lnb ont regleta caixa_fo; do
+  /Applications/Blender.app/Contents/MacOS/Blender -b --factory-startup -P models/src/scripts/${m}_model.py
+done
+```
+
+Caixa de segregació: base i porta buides; els materials de la porta comencen per `porta` (frontissa a x = −76,5 mm, 31 mm endavant).
+Antenes: origen a l'eix del màstil, buit `f` a la sortida F. Parabòlica: origen a l'eix del pal; buits `centre`, `focus`, `brac0` i
+`brac1`. LNB: origen al focus, botzina cap a +Z; buits `f1` i `f2`. De la UHF només hi ha dibuixos en perspectiva: els angles del
+reflector i dels braços són aproximats.
+
+## Regenerar els PAU de 5 i 6 sortides
+
+Plànols del fabricant 519535 i 519536 convertits a `src/519535.dxf` i `src/519536.dxf`; el nombre de sortides es passa com a argument:
+
+```bash
+python3 models/src/scripts/pau_rtv56_serigrafia.py 5    # i 6
+/Applications/Blender.app/Contents/MacOS/Blender -b --factory-startup -P models/src/scripts/pau_rtv56_model.py -- 5   # i 6
+```

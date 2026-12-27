@@ -194,7 +194,8 @@ function buildBasementC(){
   aBoxB(R.x0,R.x1,y-0.2,y,B.z0+0.3,R.z0,AM.park,{floor:f, slab:true});
   aBoxB(R.x0-0.3,R.x0,y-0.2,0.05,B.z0+0.3,R.z1,AM.concrete,{floor:f}); aBoxB(R.x1,R.x1+0.3,y-0.2,0.05,R.z0,R.z1,AM.concrete,{floor:f});
   aBoxB(R.x0-0.3,R.x1+0.3,y-0.2,-0.12,B.z0,B.z0+0.3,AM.concrete,{floor:f});
-  for(const x of [R.x0-0.15,R.x1+0.15]){ aBoxB(x-0.03,x+0.03,0.95,1.0,R.z0-5,R.z1,AM.rail,{floor:0}); for(let z=R.z0-5;z<=R.z1;z+=1.5) aBoxB(x-0.02,x+0.02,0.05,0.97,z-0.02,z+0.02,AM.rail,{floor:0}); }
+  for(const x of [R.x0-0.15,R.x1+0.15]){ aBoxB(x-0.03,x+0.03,0.95,1.0,B.z0+0.15,R.z1,AM.rail,{floor:0}); for(let z=R.z0-5;z<=R.z1;z+=1.5) aBoxB(x-0.02,x+0.02,0.05,0.97,z-0.02,z+0.02,AM.rail,{floor:0}); }
+  { const zb=B.z0+0.15; aBoxB(R.x0-0.15,R.x1+0.15,0.95,1.0,zb-0.03,zb+0.03,AM.rail,{floor:0}); for(let k=0;k<4;k++){ const x=R.x0-0.15+k*(R.x1-R.x0+0.3)/3; aBoxB(x-0.02,x+0.02,-0.1,0.97,zb-0.02,zb+0.02,AM.rail,{floor:0}); } }   // barana del fons del replà
   aBoxB(B.x0-0.02,B.x0+0.32,y+2.15,y+2.35,-17.15,-12.45,AM.doorM,o);
 }
 /* ---------- cases: murs, finestres, coberta ---------- */
@@ -204,7 +205,7 @@ function buildHouse(u){
   const F1={floor:1, unit:id, facade:true, fside:'front', inPlanta:true}, Fr={floor:1, unit:id, facade:true, fside:'roof', inPlanta:true};
   const op=(z0,z1,b0,b1,k)=>{ const a=XZ(u,z0), b=XZ(u,z1); return [Math.min(a,b),Math.max(a,b),b0,b1,...(k?[k]:[])]; };
   const door=op(-3.4,-2.5,0,2.15,'door'), w2=op(-1.0,0.4,0.9,2.15), w1=op(2.5,3.7,0.9,2.15);
-  const wc=op(-3.8,-2.6,1.0,2.15), ws=op(-0.7,0.9,0,2.2), wb=op(3.55,4.35,1.5,2.1);
+  const wc=op(-3.8,-2.6,1.0,2.15), ws=op(-0.7,0.9,0,2.2,'door'), wb=op(3.55,4.35,1.5,2.1);
   /* planta baixa: façanes amb obertures, mitgeres (o testeres als extrems) i sòcol de pedra */
   wallOps(WB,'x',hx0,hx1,-0.2,0,0,H,[door,w2,w1],R,F,F);
   wallOps(WB,'x',hx0,hx1,-KC.D,-KC.D+0.25,0,H,[wc,ws,wb],R,Fb,Fb);
@@ -234,6 +235,14 @@ function buildHouse(u){
   for(const s of [-1,1]) aBoxB(dx+s*0.7-0.02,dx+s*0.7+0.02,2.25,2.4,0,0.9,AM.metal,F);
   textPlane([String(n)],0.22,0.22,V(door[1]+0.3,1.75,0.012),V(0,0,1),{bg:'#2E3B4E',fg:'#FFFFFF',px:128,flags:F});
   aBoxB(door[0]-0.36,door[0]-0.24,1.95,2.12,0,0.08,AM.lamp,F);
+  /* sortida al jardí: balconera de vidre amb una fulla fixa i una de corredissa (la de la banda de la porta d'entrada) */
+  { const [a,b]=ws, m=(a+b)/2, s=door[0]>m?1:-1, zm=-KC.D+0.125, W=b-a, w=W/2+0.03, hh=2.17;
+    const pane=(x0,x1,z)=>[[x0,x1,0,0.06,z-0.02,z+0.02],[x0,x1,hh-0.05,hh,z-0.02,z+0.02],[x0,x0+0.05,0.06,hh-0.05,z-0.02,z+0.02],[x1-0.05,x1,0.06,hh-0.05,z-0.02,z+0.02]];
+    const fx=s>0?[a,a+w]:[b-w,b]; for(const q of pane(...fx,zm-0.03)) aBoxB(q[0],q[1],q[2],q[3],q[4],q[5],AM.frame,Fb); aBoxB(fx[0]+0.04,fx[1]-0.04,0.05,hh-0.04,zm-0.035,zm-0.025,AM.glass,Fb); aBoxB(a,b,hh,2.2,zm-0.06,zm+0.05,AM.frame,Fb);
+    const xc=s>0?b-w/2:a+w/2, piv=new THREE.Group(); piv.position.set(xc,0.01,zm+0.02); scene.add(piv);
+    const mk=(g,mt)=>{ const me=new THREE.Mesh(g,mt); piv.add(me); ud(me,{kind:'arch',archLeaf:true,...Fb}); G.arch.push(me); }, bx=(x0,x1,y0,y1,z0,z1)=>{ const g=new THREE.BoxGeometry(x1-x0,y1-y0,z1-z0); g.translate((x0+x1)/2,(y0+y1)/2,(z0+z1)/2); return g.toNonIndexed(); };
+    mk(mergeGeos([...pane(-w/2,w/2,0),[s*(w/2-0.03)-0.01,s*(w/2-0.03)+0.01,0.95,1.15,-0.045,0.045]].map(q=>bx(...q))),AM.frame); mk(new THREE.BoxGeometry(w-0.08,hh-0.09,0.012).translate(0,hh/2,0),AM.glass);
+    regLeaf({key:`jar:${n}`,label:`porta del jardí posterior de la ${u.name}`,piv,kind:'slide',base:xc,open:-s*(w-0.09),arch:true,flags:Fb}); }
   /* golfes: forjat, murs fins al ràfec i testeres o mitgeres triangulars */
   aBoxB(hx0,hx1,H,3.0,-KC.D,0,AM.slab,Fr);
   aBoxB(hx0,hx1,H,KC.yK,-0.2,0,R,F1); aBoxB(hx0,hx1,H,KC.yK,-KC.D,-KC.D+0.25,R,{floor:1, unit:id, facade:true, fside:'back', inPlanta:true});
@@ -290,7 +299,7 @@ function buildGardens(){
     for(const [a,b] of [[hx0,dz-0.55],[dz+0.55,hx1]]){
       aBoxB(a,b,KC.yLawn,0.55,KC.walk[0]-0.2,KC.walk[0],AM.rend[u.n-1],g); aBoxB(a,b,0.55,0.6,KC.walk[0]-0.23,KC.walk[0]+0.03,AM.sill,g);
       aBoxB(a+0.05,b-0.05,KC.yLawn,0.85,KC.walk[0]-0.75,KC.walk[0]-0.25,AM.hedge,g); }
-    aBoxB(dz-0.55,dz+0.55,0.0,0.95,KC.walk[0]-0.13,KC.walk[0]-0.07,AM.metal,g);                 // porta de la tanca
+    archDoor(`tan:${u.n}`,`porta del jardí de la ${u.name}`,dz-0.55,-0.02,KC.walk[0]-0.1,V(1,0,0),1.1,0.97,V(0,0,-1),AM.metal,g);
     aBoxB(dz+0.62,dz+0.98,0.65,0.95,KC.walk[0]-0.02,KC.walk[0]+0.04,AM.metal,g);                // bústia
     if(hx1<20) aBoxB(hx1-0.08,hx1+0.08,KC.yLawn,0.7,0.0,KC.walk[0]-0.25,AM.hedge,g);             // bardissa entre jardins
     /* darrere: terrassa, tanca de fusta entre jardins, arbre i taula */
@@ -345,10 +354,12 @@ function buildRITUSite(){
   aBoxB(20,KC.xc,KC.yLawn,KC.yLawn+0.02,KC.zGard+0.5,w-0.2,AM.gravel,g);
   aBoxB(20.4,21.6,KC.yLawn,-0.02,-1.4,w-0.2,AM.pave,g);
   for(const [a,b] of [[20,20.45],[21.55,KC.xc]]){ aBoxB(a,b,KC.yLawn,0.55,w-0.2,w,AM.rend[2],g); aBoxB(a,b,0.55,0.6,w-0.23,w+0.03,AM.sill,g); }
-  aBoxB(20.45,21.55,0.0,1.2,w-0.13,w-0.07,AM.metal,g);
+  archDoor('tan:ritu','porta de la zona comuna del RITU',20.45,-0.02,w-0.1,V(1,0,0),1.1,1.22,V(0,0,-1),AM.metal,g);
   textPlane(['Instal·lacions comunes','RITU'],0.9,0.3,V(22.6,0.38,w+0.035),V(0,0,1),{bg:'#2F6FDE',fg:'#FFFFFF',flags:g,px:256});
   for(let z=KC.zGard+0.5; z<-KC.D-0.05; z+=0.12) aBoxB(19.98,20.02,KC.yLawn,1.5,z,z+0.1,AM.wood,g);
   aBoxB(19.97,20.03,1.3,1.38,KC.zGard+0.5,-KC.D-0.05,AM.wood,g);
+  aBoxB(19.92,20.08,KC.yLawn,0.7,0,w-0.25,AM.hedge,g);                                           // bardissa amb el jardí davanter de la casa 4
+  aBoxB(KC.xc-0.35,KC.xc-0.05,KC.yLawn,1.3,KC.zGard,w-0.2,AM.hedge,{...g,cut:false});             // bardissa amb el camp (sense el tall del terreny)
   aBoxB(RITU.x+2.25,RITU.x+5.1,-0.32,0,RITU.z-0.59,RITU.z+3.56,AM.concrete,{floor:0});           // llosa de fonamentació del RITU
   /* sòcol de pedra al voltant del RITU (menys a la porta) i vorera de formigó */
   const rx0=RITU.x+2.355, rx1=RITU.x+5.0, rz0=RITU.z-0.475, rz1=RITU.z+3.475, so={floor:0};
@@ -665,4 +676,29 @@ function setView(name, opt={}){
   const v=VIEWS[name](); flyTo(v.p,v.t); navUI();
 }
 
-
+/* ---------- passeig a peu (js/passeig.js): comença a la vorera, entre la casa 4 i la zona del RITU ---------- */
+const casaAt=(x,z)=>UNITS.find(u=>{ const [a,b]=houseX(u); return x>a&&x<b; });
+WALK_SITE={
+  start:[19.2,6.1,-0.22], area:{x0:-30,x1:38,z0:-22,z1:20}, ramp:{...KC.ramp,y0:KC.bas.y,y1:KC.yWalk}, riti:()=>RITI_ROOT.matrixWorld,
+  own:()=>[walkBox(ARQ.x-0.56,ARQ.x+0.56,KC.yWalk-0.1,KC.yWalk,ARQ.z-0.56,ARQ.z+0.56),                                   // sobre l'arqueta
+    ...Object.values(POOLS).map(([a,b,c,d])=>walkBox(a+0.05,b-0.05,POOL.low,2,c+0.05,d-0.05))],                          // no s'entra a l'aigua
+  where(){
+    const {x,y,z}=WALK.pos, R=KC.ramp, u=casaAt(x,z), rit=x>RITU.x+2.4&&x<RITU.x+4.9&&z>RITU.z-0.4&&z<RITU.z+3.4;
+    if(x>R.x0-0.3&&x<R.x1+0.3&&z<R.z1&&y<-0.2) return ['Soterrani','Rampa de l\'aparcament'];
+    if(y<-1.5) return ['Soterrani','Aparcament'];
+    if(rit) return ['Zona comuna','RITU'];
+    if(z>KC.walk[0]) return ['Exterior','Carrer'];
+    if(z<KC.zGard) return ['Exterior','Camp'];
+    if(!u) return x>20&&x<KC.xc?['Exterior','Zona comuna del RITU']:['Exterior','Camp'];
+    if(z>0) return ['Exterior',`Jardí davanter de la ${u.name}`]; if(z<-KC.D) return ['Exterior',`Jardí posterior de la ${u.name}`];
+    const l=V(x,0,z).applyMatrix4(PG[pairOf(u)].matrixWorld.clone().invert()), ax=XS(u)*l.x, az=mz(u,l.z), e=llumsOf(0).find(e=>e.r.some(([a,b,c,d])=>ax>=a&&ax<b&&az>=c&&az<d));
+    return [u.title,e?e.name[0].toUpperCase()+e.name.slice(1):'Planta baixa']; },
+  route(){
+    const u=UNITS.find(u=>u.n===4), at=(id,y,t,r)=>{ const c=elBox(id,false).getCenter(V(0,0,0)); return {id,t,p:[c.x,y,c.z],r}; }, w=ritsW(V(1.5,15,-3.6)), tw=ritsW(V(ANT.TX,15,ANT.TZ));
+    return [{id:'arqueta',t:'Arqueta d\'entrada',p:[ARQ.x,0,ARQ.z]}, {id:'rits',t:'RITU',p:[w.x,0,w.z],r:1.9}, {id:'torre',t:'Antenes',p:[tw.x,0,tw.z],r:2.6},
+      at('rs_2',KC.bas.y,'Registre secundari (cases 3 i 4)'), at(`rtr_${u.id}`,0,'Registre de terminació de xarxa (casa 4)'), at(`bat_fo_sala_${u.id}`,0,'Presa de fibra de la sala (casa 4)')]; },
+  /* entre el carrer i el soterrani només hi ha la rampa: la fletxa hi porta per trams */
+  way(s){ const {x,y,z}=WALK.pos, R=KC.ramp, xr=(R.x0+R.x1)/2, on=x<R.x1+0.1&&x>R.x0-0.1&&z<R.z1;
+    if(s.p[1]<-1.5) return y<-2.5&&!on?null:on?(z>R.z0?[xr,R.z0-2.6]:[-18,-14.8]).concat('baixa per la rampa'):[xr,R.z1+0.8,'baixa per la rampa'];
+    return y>-1.5&&!on?null:on?[xr,z<R.z0-1?R.z0:R.z1+1,'puja per la rampa']:[R.x1-1.5,-14.8,'surt per la rampa']; }
+};

@@ -23,7 +23,7 @@ Página web estática publicada con GitHub Pages en <https://ddelapaz1.github.io
 | `js/interiors.js` | Tapas practicables e interior de PAU de fibra, cajas de segregación, roseta de pares y BAT (`lidBox()`) | **Sí** |
 | `js/locals.js` | Locales de la planta baja del edificio (solo `index.html`): `SHOPS` (horno, informática, farmacia, peluquería, comestibles) y `buildOffice()` | **Sí** |
 | `js/flight.js` | Vol lliure: cámara, límites, teclado, ratón, mando y punto de mira | **Sí** |
-| `js/passeig.js` | Passeig a peu en primera persona (solo `index.html`): colisiones, escaleras, balanceo, ruta de la ICT; `FLIGHT.walk` | **Sí** |
+| `js/passeig.js` | Passeig a peu en primera persona (los dos modelos): colisiones, escaleras, balanceo, ruta de la ICT; `FLIGHT.walk`, `WALK_SITE` | **Sí** |
 | `js/ascensor.js` | Ascensor (solo `index.html`): cabina, botoneras, llamada desde el rellano, puertas y movimiento (`liftTick()`) | **Sí** |
 | `js/llums.js` | Iluminación de las viviendas: tabla de estancias (`llumsTable`), puntos de luz, interruptores y conmutadores; el sombreador sale de la misma tabla | **Sí** |
 | `js/grafics.js` | Motor gráfico: niveles de calidad, sombreadores, cielo y sol, sombras, posprocesado (AO, resplandor, mapa de tonos) y señal animada | **Sí** |
@@ -42,7 +42,7 @@ No hay *build*, ni npm, ni módulos ES: los `<script>` son clásicos y comparten
 Cualquier archivo nuevo que necesite la web debe ir dentro del repositorio y referenciarse con **ruta relativa**
 (nada de CDN), para que funcione igual en local y en GitHub Pages.
 
-Los scripts se cargan en este orden: `vendor/*`, `js/dades.js`, `js/llums.js`, `js/grafics.js`, `js/entorn.js`, (`js/dades-cases.js`), `js/app.js`, `js/coaxial.js`, `js/interiors.js`, (`js/locals.js`), (`js/ascensor.js`), `js/flight.js`, (`js/passeig.js`),
+Los scripts se cargan en este orden: `vendor/*`, `js/dades.js`, `js/llums.js`, `js/grafics.js`, `js/entorn.js`, (`js/dades-cases.js`), `js/app.js`, `js/coaxial.js`, `js/interiors.js`, (`js/locals.js`), (`js/ascensor.js`), `js/flight.js`, `js/passeig.js`,
 (`js/cases.js` o `js/config.js`), `js/hud.js` y, al final, `init()` en las casas o `confStart()` en el edificio (inline en la página). Los cambios en `js/app.js` y `js/dades.js` afectan a los dos
 modelos: compruébalos en las dos páginas.
 
@@ -111,6 +111,9 @@ Bloque «RENDIMENT» antes de `loop()` en `js/app.js`:
   (cajas que registran `aBox()` y `aGeo()`; `noColl` las excluye), con los recintos de `walkInit()` y con las puertas de `LEAVES` en su posición real.
   Si añades una puerta con otro prefijo de clave, inclúyelo en `walkInit()`. Una pared hecha con `ictMesh` no choca: añádela a la lista `own`.
   Tras cambiar tabiques, muebles o puertas, comprueba que se sigue llegando a todas las estancias (inundación con `walkMove()`).
+  `WALK_SITE` reúne lo que depende del modelo (salida, límites, rampa, colisiones propias, `where()`, `route()`, `way()`): el del edificio está en
+  `passeig.js` y `cases.js` lo sustituye. En las casas, a pie se quita el corte del terreno (`S.cut`) y se repone al salir; las puertas de los jardines
+  son hojas `tan:` y las balconeras traseras, `jar:`. Al sótano de las casas solo se baja por la rampa.
 - **Ascensor** (`js/ascensor.js`): `LIFT` guarda cota, puertas y paradas pendientes (`req`). `liftCall(f)` lo llama; `setLiftFloor()` lo coloca de golpe.
   Hojas con `act`/`isOpen`/`verb` (puertas y botones) delegan la acción en lugar de guardar estado en `S.leaf`.
 

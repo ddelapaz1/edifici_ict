@@ -1,5 +1,5 @@
 /* Vol lliure: moviment en metres, orientació sense roll i límits propis de cada model.
-   El passeig a peu (js/passeig.js, només l'edifici) comparteix l'entrada, la mira i la pausa: FLIGHT.walk no és null. */
+   El passeig a peu (js/passeig.js) comparteix l'entrada, la mira i la pausa: FLIGHT.walk no és null. */
 'use strict';
 
 const FLIGHT_KEYS=new Set(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','KeyW','KeyS','KeyA','KeyD','Space','KeyC','ShiftLeft','ShiftRight']);
@@ -177,7 +177,7 @@ function exitFlight(){
   flightUI(); announce('Vista orbital.'); invalidate();
 }
 
-function readFlightAim(){
+function readAim(){
   const r=renderer.domElement.getBoundingClientRect(), v=camera.view;
   const x=r.left+r.width/2-(v?.enabled?v.offsetX:0), y=r.top+r.height/2-(v?.enabled?v.offsetY:0);
   camera.updateMatrixWorld();
@@ -187,6 +187,8 @@ function readFlightAim(){
   const e=EL[id], openId=e.openOf||(e.lid?id:null);
   return {id,openId,dist:pickAt.dist};
 }
+/* a peu, si no s'apunta a res que s'obri a l'abast, val la porta baixa que hi ha just davant */
+function readFlightAim(){ const a=readAim(); return FLIGHT.walk&&!((a?.leaf||a?.openId)&&a.dist<=WALK_REACH)&&walkLowDoor()||a; }
 function queueFlightAim(){
   if(!FLIGHT.source||FLIGHT.aimTimer) return;
   /* El punt de mira s'avalua després del dibuix, amb l'oclusió temporal ja restaurada. */
@@ -197,7 +199,7 @@ function queueFlightAim(){
   },85);
 }
 function flightSelect(){
-  const aim=FLIGHT.aim=readFlightAim();
+  const aim=FLIGHT.aim=readAim();
   if(aim?.id) select(clickDesel(aim.id)?null:aim.id);
   else if(!aim&&!Q.active) select(null);
   flightUI();

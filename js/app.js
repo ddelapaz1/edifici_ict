@@ -1406,16 +1406,18 @@ function setOpen(id,v){
 /* obre o tanca una fulla concreta (porta, tapa, porta d'armari) */
 function toggleLeaf(l, v){
   if(l.light) return llumToggle(l);
+  if(l.act){ l.act(l); liftPadSync(); invalidate(); return leafOpen(l); }   // ascensor (js/ascensor.js)
   const nv = v===undefined ? !leafOpen(l) : v;
   S.leaf.set(l.key,nv);
   if(l.pair){ S.leaf.set(l.pair,nv); }
-  if(l.lift!==undefined && nv){ setLiftFloor(l.lift); for(const f of [-1,0,1,2,3,4]) if(f!==l.lift){ S.leaf.set(`asc:${f}a`,false); S.leaf.set(`asc:${f}b`,false); } }
   if(l.of){ applyVisibility(); if(S.selected===l.of || EL[S.selected]?.openOf===l.of) renderInfo(); }
   else invalidate();
   announce(`${leafName(l)}: ${nv?'oberta':'tancada'}.`);
   return nv;
 }
 function leafName(l){ if(l.label) return l.label[0].toUpperCase()+l.label.slice(1); const e=EL[l.of]; return e ? (e.layer==='recintes'?'Porta: ':'Tapa: ')+(e.sigla||e.name) : 'Porta'; }
+/* verb de l'acció que fa una fulla (xip flotant i mira del vol i del passeig) */
+function leafVerb(l){ return l.verb ? l.verb() : l.light ? (llumOn(l.light)?'Apagar':'Encendre') : leafOpen(l) ? 'Tancar' : 'Obrir'; }
 function closeAllLeaves(){ S.leaf.clear(); S.openOv.clear(); S.openRec=false; S.openReg=false; setLiftFloor(0); syncControls(); applyVisibility(); renderInfo(); announce('S\'han tancat totes les portes i tapes.'); }
 function announce(t){ const st=$('#statusNav'); if(st) st.textContent=t; }
 function elAllowedByMode(e){
@@ -1839,13 +1841,13 @@ const _lr=new THREE.Raycaster();
 function leafMeshes(){ const a=[]; for(const l of LEAVES) l.piv.traverse(o=>{ if(o.isMesh && o.userData.leafKey) a.push(o); }); return a; }
 let LEAFM=null;
 /* primer impacte sobre l'arquitectura visible (inclou fulles) o sobre una fulla d'element ICT */
-function leafAt(cx,cy,lookThrough=false){
+function leafAt(cx,cy,lookThrough=false,glassLeaf=false){   // glassLeaf: el vidre d'una porta també compta (passeig a peu)
   if(!sceneReady) return null;
   const r=renderer.domElement.getBoundingClientRect();
   mouse.set(((cx-r.left)/r.width)*2-1, -((cy-r.top)/r.height)*2+1);
   _lr.setFromCamera(mouse,camera);
   LEAFM ||= leafMeshes();
-  const objs=[...G.arch.filter(m=>m.visible && !m.userData.sign && m.material!==AM.glass && m.material!==AM.glassRail && m.material!==AM.ghost &&
+  const objs=[...G.arch.filter(m=>m.visible && !m.userData.sign && (m.material!==AM.glass||glassLeaf&&m.userData.archLeaf) && m.material!==AM.glassRail && m.material!==AM.ghost &&
     (!lookThrough||!m.material.transparent||m.userData.archLeaf)), ...LEAFM.filter(m=>!m.userData.archLeaf && shown(m))];
   const h=_lr.intersectObjects(objs,false).find(h=>shown(h.object));
   if(!h || !h.object.userData.leafKey) return h ? {wall:true, dist:h.distance} : null;
@@ -1871,7 +1873,7 @@ function onPointerUp(ev){
 /* clic simple: selecciona; amb la navegació interactiva, també centra i apropa */
 function singleAction(x,y){
   const id=pickAt(x,y), lh=leafAt(x,y);
-  if(lh && lh.leaf && lh.leaf.arch && (!id || lh.dist < pickAt.dist-0.05)){ if(lh.leaf.light) toggleLeaf(lh.leaf); showLeafChip(lh.leaf); return; }   // els mecanismes de llum responen a un sol clic
+  if(lh && lh.leaf && lh.leaf.arch && (!id || lh.dist < pickAt.dist-0.05)){ if(lh.leaf.light||lh.leaf.btn) toggleLeaf(lh.leaf); showLeafChip(lh.leaf); return; }   // els mecanismes de llum i els botons de l'ascensor responen a un sol clic
   hideLeafChip();
   if(clickDesel(id)) select(null);
   else if(id){ if(NAV.on && !Q.active) navTo(id); else select(id); }
@@ -1891,7 +1893,7 @@ function doubleAction(x,y){
 let LEAFCHIP=null;
 function showLeafChip(l){
   LEAFCHIP=l; const c=$('#leafChip'); c.classList.remove('hidden');
-  c.innerHTML=`<span>${esc(leafName(l))}</span><button id="leafTog" class="on">${l.light ? (llumOn(l.light)?'Apagar':'Encendre') : leafOpen(l)?'Tancar':'Obrir'}</button><button id="leafX" aria-label="Amaga">×</button>`;
+  c.innerHTML=`<span>${esc(leafName(l))}</span><button id="leafTog" class="on">${leafVerb(l)}</button><button id="leafX" aria-label="Amaga">×</button>`;
   $('#leafTog').onclick=()=>{ toggleLeaf(l); showLeafChip(l); };
   $('#leafX').onclick=hideLeafChip;
 }
@@ -2145,6 +2147,7 @@ function renderLegend(){
 }
 function resetView(){ const v=VIEWS.start(); flyTo(v.p,v.t); }
 function resetAll(){
+  exitFlight();   // abans de recol·locar l'ascensor: durant el passeig no es mou de cop
   LLUMS.on.clear(); Q.active=false; NAV.stack=[]; pendingView=null; hideLeafChip(); setLiftFloor(0);
   const {reduced,lowq}=S; S=S0(); S.reduced=reduced; S.lowq=lowq; if(sceneReady && CAPBUILT!==S.cap){ clearScope(); withRoot(RITS_ROOT,()=>buildCapVariant(S.cap)); } if(RG.spot) RG.spot.intensity=0;
   applyQuality(); gfxHour(); setSignal(false);
@@ -2210,7 +2213,7 @@ function bestView(id){
 /* historial de navegació: càmera i context de visibilitat */
 function navState(){ return {p:camera.position.clone(), t:controls.target.clone(), mode:S.mode, floor:S.floor, unitSide:S.unitSide, selected:S.selected,
   layers:Object.assign({},S.layers), svc:S.svc, sat:S.sat, cut:S.cut, tubesSee:S.tubesSee, open:new Map(S.openOv), leaf:new Map(S.leaf), openCanal:new Set(S.openCanal),
-  openRec:S.openRec, openReg:S.openReg, ritsRoof:S.ritsRoof, ritsFront:S.ritsFront, ritsCut:S.ritsCut, ritsXray:S.ritsXray, ritsLook:S.ritsLook, lift:LIFT.floor}; }
+  openRec:S.openRec, openReg:S.openReg, ritsRoof:S.ritsRoof, ritsFront:S.ritsFront, ritsCut:S.ritsCut, ritsXray:S.ritsXray, ritsLook:S.ritsLook, lift:LIFT.floor, liftOpen:!!LIFT.open}; }
 function navPush(){
   if(!sceneReady) return;
   const st=navState(), l=NAV.stack[NAV.stack.length-1];
@@ -2233,7 +2236,7 @@ function navBack(){
   const s=NAV.stack.pop(); if(!s) return;
   S.mode=s.mode; S.floor=s.floor; S.unitSide=s.unitSide; S.layers=Object.assign({},s.layers); S.svc=s.svc; S.sat=s.sat; S.cut=s.cut; S.tubesSee=s.tubesSee;
   S.openOv=new Map(s.open); S.leaf=new Map(s.leaf); S.openCanal=new Set(s.openCanal); S.openRec=s.openRec; S.openReg=s.openReg;
-  S.ritsRoof=s.ritsRoof; S.ritsFront=s.ritsFront; S.ritsCut=s.ritsCut; S.ritsXray=s.ritsXray; S.ritsLook=s.ritsLook; setLiftFloor(s.lift);
+  S.ritsRoof=s.ritsRoof; S.ritsFront=s.ritsFront; S.ritsCut=s.ritsCut; S.ritsXray=s.ritsXray; S.ritsLook=s.ritsLook; exitFlight(); setLiftFloor(s.lift,s.liftOpen);
   S.selected=s.selected; S.related=new Set(); S.ritsHl=null;
   syncControls(); applyVisibility(); renderInfo();
   if(!s.selected && !Q.active) openDrawer('right',false);
@@ -2560,6 +2563,7 @@ function loop(now){
     if(document.hidden) return;
     if(camAnim){ const u=THREE.MathUtils.clamp((now-camAnim.s)/camAnim.d,0,1), k=u*u*u*(u*(u*6-15)+10);
       camera.position.lerpVectors(camAnim.p0,camAnim.p1,k); controls.target.lerpVectors(camAnim.t0,camAnim.t1,k); if(u>=1) camAnim=null; }
+    const liftMoving=!!LIFT.cab&&liftTick(dt);   // abans que el passeig: la cabina s'endú qui hi va a dins
     let cameraMoving;
     if(FLIGHT.enabled) cameraMoving=flightTick(dt);
     else { wheelTick(dt); cameraMoving=controls.update(); }
@@ -2570,7 +2574,7 @@ function loop(now){
     doHover(now);
     const cameraChanged=!_vm.equals(camera.matrixWorld)||!_pm.equals(camera.projectionMatrix);
     if(cameraChanged){ _vm.copy(camera.matrixWorld); _pm.copy(camera.projectionMatrix); }
-    moving=cameraMoving||leafMoving||camAnim||WHEEL.d||viewOffsetMoving();
+    moving=cameraMoving||leafMoving||liftMoving||camAnim||WHEEL.d||viewOffsetMoving();
     const changed=dirty||cameraChanged||leafMoving||needLabels;
     if(!changed&&!gfxPending()) return;                         // res no ha canviat i la imatge ja està refinada
     dirty=false;
@@ -2706,13 +2710,15 @@ function aBox(w,h,d,x,y,z,mat,o={}){   // o.exact: sense inflar (envans i mitger
   if(w<=0.0005||h<=0.0005||d<=0.0005) return null;
   const e=o.exact?0:0.0015*(1+(archN++%6)); if(o.exact){ o=Object.assign({},o); delete o.exact; }
   const g=new THREE.BoxGeometry(w+2*e,h+2*e,d+2*e); g.translate(x,y,z);
-  const flags=Object.assign({}, o); aGeo(g,mat,flags); g.dispose();
+  const flags=Object.assign({}, o); aGeo(g,mat,flags,true); g.dispose();
   if(mat!==AM.line && mat!==AM.lineY && !o.noColl) COLL.push({x0:x-w/2,x1:x+w/2,y0:y-h/2,y1:y+h/2,z0:z-d/2,z1:z+d/2,f:flags});
   return null;
 }
 function aBoxB(x0,x1,y0,y1,z0,z1,mat,o){ return aBox(Math.abs(x1-x0),Math.abs(y1-y0),Math.abs(z1-z0),(x0+x1)/2,(y0+y1)/2,(z0+z1)/2,mat,o); }
 /* geometria qualsevol a la cua d'arquitectura (es fusiona per material, com aBox) */
-function aGeo(g, mat, o={}){
+function aGeo(g, mat, o={}, boxed=false){
+  if(!boxed && !o.noColl){ g.computeBoundingBox(); const {min:a,max:b}=g.boundingBox, L=Math.max(b.x-a.x,b.z-a.z);   // mobles i peces arrodonides: la caixa que les conté
+    if((L>0.12||b.y-a.y>0.5&&L>0.03) && L<6) COLL.push({x0:a.x,x1:b.x,y0:a.y,y1:b.y,z0:a.z,z1:b.z,f:o}); }
   if(mat.bumpMap) surfaceUV(g);
   const key=mat.uuid+'|'+JSON.stringify(o);
   if(!ARCHQ.has(key)) ARCHQ.set(key,{mat,flags:Object.assign({},o),geos:[]});
@@ -2972,13 +2978,13 @@ function archDoor(key, label, hx, y0, hz, along, w, h, swing, mat, flags, o={}){
   return regLeaf({key, label, piv, kind:'rot', base:rot0, open:o.open??ang, arch:true, flags});
 }
 /* porta corredissa (ascensor) */
-function slideDoor(key,label,x,y0,z,w,h,dx,mat,flags){
+function slideDoor(key,label,x,y0,z,w,h,dx,mat,flags,t=0.04){
   const piv=new THREE.Group(); piv.position.set(x,y0,z); scene.add(piv);
-  const me=new THREE.Mesh(new THREE.BoxGeometry(w,h,0.04),mat); me.position.set(0,h/2,0); piv.add(me); ud(me,Object.assign({kind:'arch',archLeaf:true},flags)); G.arch.push(me);
+  const me=new THREE.Mesh(new THREE.BoxGeometry(w,h,t),mat); me.position.set(0,h/2,0); piv.add(me); ud(me,Object.assign({kind:'arch',archLeaf:true},flags)); G.arch.push(me);
   return regLeaf({key,label,piv,kind:'slide',base:x,open:dx,arch:true,flags});
 }
 /* needs: fulla que és dins d'un registre; es tanca si se'n tanca la tapa (i torna a la seva posició quan s'obre) */
-function leafOpen(l){ if(l.needs && !isOpen(l.needs)) return false; if(S.leaf.has(l.key)) return S.leaf.get(l.key); return l.of ? (l.own ? S.openOv.get(l.of)===true : elOpenDefault(l.of)) : false; }
+function leafOpen(l){ if(l.isOpen) return l.isOpen(); if(l.needs && !isOpen(l.needs)) return false; if(S.leaf.has(l.key)) return S.leaf.get(l.key); return l.of ? (l.own ? S.openOv.get(l.of)===true : elOpenDefault(l.of)) : false; }
 function leavesTick(dt){   // retorna si alguna fulla s'ha mogut
   let mv=false;
   for(const l of LEAVES){
@@ -3109,6 +3115,7 @@ function buildBasement(){
   for(let i=0;i<12;i++){ const z=R.z1-0.6-i*1.4; const yy=-3*(R.z1-z)/len; aBoxB(R.x0+0.3,R.x1-0.3,yy-0.01,yy+0.02,z-0.06,z+0.06,AM.lineY,ow); }
   WB(xb,xb+0.3,-3,0.1,R.z0,R.z1,AM.concrete,ow); WB(xr,B.x1,-3,0.1,R.z0,R.z1,AM.concrete,ow);
   for(const x of [xb+0.15,xr+0.15]){ WB(x-0.03,x+0.03,0.9,0.95,R.z0,R.z1,AM.rail,{floor:f}); for(let z=R.z0;z<=R.z1;z+=1.5) WB(x-0.02,x+0.02,0.1,0.92,z-0.02,z+0.02,AM.rail,{floor:f}); }
+  WB(xb+0.15,xr+0.15,0.9,0.95,-12.08,-12.02,AM.rail,{floor:f}); for(let x=xb+0.15;x<=xr+0.2;x+=1.35) WB(x-0.02,x+0.02,0.1,0.92,-12.07,-12.03,AM.rail,{floor:f});   // barana sobre la llinda del garatge
   // porta del garatge (oberta, enrotllada a dalt) i llinda
   WB(R.x0,R.x1,y+2.35,0.1,-12.15,-11.95,AM.concrete,ow); WB(R.x0,R.x1,y+2.15,y+2.35,-12.1,-11.98,AM.doorM,ow);
 }
@@ -3134,8 +3141,9 @@ function buildGroundFloor(){
     archDoor('pb:'+l.k,`porta del local (${l.name.toLowerCase()})`,l.door,y,4.87,V(1,0,0),0.95,2.4,V(0,0,-1),null,o,{glass:true});
     SHOPS[l.k](l.r,o); }
   textPlane(['Núm. 12'],0.7,0.22,V(4.70,2.55,5.03),V(0,0,1),{bg:'#1F3A5F',fg:'#FFFFFF',px:256,flags:F});
-  archDoor('pb:vest_a','porta d\'entrada (fulla esquerra)',2.7,y,4.87,V(1,0,0),0.7,2.4,V(0,0,-1),null,o,{glass:true});
-  archDoor('pb:vest_b','porta d\'entrada (fulla dreta)',4.1,y,4.87,V(-1,0,0),0.7,2.4,V(0,0,-1),null,o,{glass:true});
+  archDoor('pb:vest_a','porta d\'entrada',2.7,y,4.87,V(1,0,0),0.7,2.4,V(0,0,-1),null,o,{glass:true});
+  archDoor('pb:vest_b','porta d\'entrada',4.1,y,4.87,V(-1,0,0),0.7,2.4,V(0,0,-1),null,o,{glass:true});
+  LEAF_BY_KEY['pb:vest_a'].pair='pb:vest_b'; LEAF_BY_KEY['pb:vest_b'].pair='pb:vest_a';   // totes dues alhora
   // façana posterior i laterals
   wallOps(WB,'x',BLD.x0,BLD.x1,BLD.z0,BLD.z0+0.25,y,y+H,[[-10.6,-7.6,1.0,2.3],[-6.2,-3.2,1.0,2.3],[-1.45,-0.55,0,2.1,'door'],[5.0,8.0,1.2,2.2]],AM.facade,Fb,Fb);
   archDoor('pb:pati','porta posterior (pati)',-1.45,y,BLD.z0+0.12,V(1,0,0),0.9,2.1,V(0,0,1),AM.doorM,o);
@@ -3231,8 +3239,8 @@ function buildRoof(){
   WB(-2.3,0.5,y+2.6,y+2.8,-0.2,4.85,AM.roof,c);
   archDoor('cob:porta','porta de la caseta d\'escala',-1.6,y,0.0,V(1,0,0),0.9,2.1,V(0,0,-1),AM.doorM,c);
   // barana de protecció del forat de l'escala a nivell de coberta
-  WB(-2,-0.88,y,y+1.0,BLD.stair.z0-0.04,BLD.stair.z0,AM.rail,c);
-  // sala de màquines de l'ascensor (sense moviment)
+  WB(-2,-0.88,y,y+1.0,BLD.stair.z0-0.04,BLD.stair.z0,AM.rail,c); WB(BLD.stair.lL[1],BLD.stair.lR[0],y,y+1.0,BLD.stair.z0,BLD.stair.zl,AM.rail,c);   // davant del primer tram i a l'ull
+  // sala de màquines de l'ascensor (volum exterior)
   WB(0.3,2.0,y,y+1.4,2.65,4.85,AM.concrete,c); WB(0.25,2.05,y+1.4,y+1.5,2.6,4.9,AM.roof,c);
   textPlane(['Ascensor'],0.6,0.18,V(1.15,y+1.1,2.64),V(0,0,-1),{flags:c,px:256});
   // ampit al costat de la caseta (façana davantera ja tapa el darrere)
@@ -3254,6 +3262,7 @@ function buildCore(){
     aBoxB(st.lL[1],st.lR[0],y,y+3,st.z0,st.zl,AM.wall,o);
     const rail=(x,z0,z1,y0,y1)=>{ const L=Math.hypot(z1-z0,y1-y0), a=Math.atan2(y1-y0,z1-z0); const g=new THREE.BoxGeometry(0.05,0.05,L); g.rotateX(-a); g.translate(x,(y0+y1)/2+0.9,(z0+z1)/2); const m=new THREE.Mesh(g,AM.rail); addArch(m,o); };
     rail(st.lL[0]+0.06,st.z0,st.zl,y,y+1.5); rail(st.lR[1]-0.06,st.zl,st.z0,y+1.5,y+3);
+    COLL.push({x0:st.lR[1]-0.08,x1:st.lR[1]-0.03,y0:y+2.3,y1:y+3.9,z0:st.z0,z1:st.zl,f:o});   // la barana no deixa caure pel costat obert de l'escala
     if(f===-1){ aBoxB(st.x0,st.x1,y,y+1.25,st.zl,st.z1,AM.wall,o); aBoxB(st.lR[0],st.lR[1],y,y+1.6,1.9,st.zl,AM.wall,o); }
   }
   // pou de l'ascensor: parets a cada planta i portes de replà
@@ -3263,23 +3272,16 @@ function buildCore(){
     wallOps(WB,'x',0.3,2.0,L.wz0,L.z0,y,y+H,[[L.dx0,L.dx1,0,2.1,'door']],AM.concrete,o);
     WB(0.3,0.4,y,y+H,L.z0,4.75,AM.concrete,o); WB(1.9,2.0,y,y+H,L.z0,4.75,AM.concrete,o);
     aBoxB(L.dx0-0.06,L.dx1+0.06,y+2.1,y+2.2,L.wz0-0.03,L.wz0,AM.frame,o);
-    const w=(L.dx1-L.dx0)/2;
-    slideDoor(`asc:${f}a`,`porta de l'ascensor (${FLOORNAME(f).toLowerCase()})`,L.dx0+w/2,y,L.wz0-0.03,w,2.1,-w+0.04,AM.liftDoor,o);
-    slideDoor(`asc:${f}b`,`porta de l'ascensor (${FLOORNAME(f).toLowerCase()})`,L.dx1-w/2,y,L.wz0-0.06,w,2.1,w-0.04,AM.liftDoor,o);
-    LEAF_BY_KEY[`asc:${f}a`].pair=`asc:${f}b`; LEAF_BY_KEY[`asc:${f}b`].pair=`asc:${f}a`;
-    LEAF_BY_KEY[`asc:${f}a`].lift=f; LEAF_BY_KEY[`asc:${f}b`].lift=f;
-    aBoxB(L.dx1+0.08,L.dx1+0.18,y+1.0,y+1.2,L.wz0-0.02,L.wz0,AM.frame,o);    // botonera
+    for(const x of [L.dx0-0.06,L.dx1]) aBoxB(x,x+0.06,y,y+2.1,L.wz0-0.03,L.wz0,AM.frame,o);
+    /* portes de replà telescòpiques (quatre fulles de 225 mm), per dins del pou: obertes, no sobresurten */
+    const w=(L.dx1-L.dx0)/4;
+    for(let i=0;i<4;i++){ const inner=i===1||i===2; liftLanding(slideDoor(`asc:${f}${'acdb'[i]}`,`porta de l'ascensor (${FLOORNAME(f).toLowerCase()})`,L.dx0+w*(i+0.5),y,inner?2.778:2.762,w+0.004,2.1,(i<2?-1:1)*w*(inner?2:1),AM.liftDoor,o,0.014),f); }
+    aBoxB(L.dx1+0.08,L.dx1+0.18,y+1.0,y+1.2,L.wz0-0.02,L.wz0,AM.frame,o);    // placa dels botons de trucada
     textPlane([f===-1?'S':f===0?'PB':String(f)],0.22,0.22,V(L.dx0-0.2,y+1.7,L.wz0-0.005),V(0,0,-1),{bg:'#1F3A5F',fg:'#FFFFFF',px:128,flags:o});
   }
-  // cabina (fixa a la planta on es crida; no es simula el moviment)
-  const cab=new THREE.Group(); scene.add(cab); LIFT.cab=cab;
-  const cm=(w,h,d,x,yy,z,m)=>{ const me=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),m); me.position.set(x,yy,z); cab.add(me); ud(me,{kind:'arch',cabin:true,floor:0}); G.arch.push(me); };
-  cm(1.46,0.08,1.94,1.15,-0.04,3.75,AM.concrete); cm(1.46,0.04,1.94,1.15,2.3,3.75,AM.liftDoor);
-  cm(0.03,2.3,1.94,0.44,1.15,3.75,AM.liftDoor); cm(0.03,2.3,1.94,1.86,1.15,3.75,AM.liftDoor); cm(1.46,2.3,0.03,1.15,1.15,4.71,AM.liftDoor);
-  cm(1.3,0.04,0.04,1.15,0.95,4.66,AM.rail); cm(0.06,0.4,0.2,1.82,1.2,3.3,AM.frame);
-  setLiftFloor(0);
+  buildLift();   // cabina, botoneres i indicadors: js/ascensor.js
 }
-function setLiftFloor(f){ LIFT.floor=f; if(renderer){ gfxShadowsDirty(); invalidate(); } if(!LIFT.cab) return; LIFT.cab.position.y=yb(f); LIFT.cab.children.forEach(m=>m.userData.floor=f); }
+function setLiftFloor(f,open){ if(!LIFT.cab){ LIFT.floor=f; return; } liftPlace(f,open); if(renderer){ gfxShadowsDirty(); invalidate(); } }
 
 /* ---------- HABITATGES: envolupant, portes, balcons ---------- */
 function buildUnitShell(u){
@@ -4966,7 +4968,7 @@ async function init(){
   let seen=false; try{ seen=localStorage.getItem('ict3d.helpSeen')==='1'; }catch(_){}
   if(seen) $('#help').classList.add('hidden');
   if(/[?&]debug\b/.test(location.search)) window.__ICT={BEND,look:(p,t)=>{camAnim=null; camera.position.set(...p); controls.target.set(...t); controls.update(); invalidate();},setCap,ANT,frameEl,setRitsLight,ritsAction,ritsInterior,RG,CAPB:()=>CAPBUILT,get S(){return S},EL,G,NAV,navTo,navBack,setNav,bestView,select,setMode,setView,pickAt,ensureVisible,applyVisibility,setLearn,Q,QUIZ,elBox,get camera(){return camera},get renderer(){return sceneReady?renderer:null},get controls(){return controls},
-    LEAVES,LEAF_BY_KEY,LEAF_OF,leavesTick,toggleLeaf,leafOpen,isOpen,setOpen,leafAt,singleAction,doubleAction,onPointerDown,onPointerUp,LIFT,setLiftFloor,COLL,UNITS,coaxReport,cxCheck,cxRules,cxPlan,GFX,GU,gfxHour,gfxSetTier,setSignal,setPanel,openDrawer,closeAllLeaves,navPush,resetAll,OCC,cullBegin,cullEnd,invalidate,get scene(){return scene},}; // per a proves
+    LEAVES,LEAF_BY_KEY,LEAF_OF,leavesTick,toggleLeaf,leafOpen,isOpen,setOpen,leafAt,singleAction,doubleAction,onPointerDown,onPointerUp,LIFT,setLiftFloor,COLL,FLIGHT,UNITS,coaxReport,cxCheck,cxRules,cxPlan,GFX,GU,gfxHour,gfxSetTier,setSignal,setPanel,openDrawer,closeAllLeaves,navPush,resetAll,OCC,cullBegin,cullEnd,invalidate,get scene(){return scene},}; // per a proves
   if(!gl){ $('#loading3d').hidden=true; return; }
 
   controls.enabled=false;
@@ -4981,7 +4983,7 @@ async function init(){
   occBoxes(); occAssign();
   for(const m of G.arch) if(m.userData.cs===undefined) archShadow(m);   // portes i cabina
   sceneReady=true; controls.enabled=true; HUD.progress(1,'A punt'); HUD.ready(); applyQuality(); gfxHour();
-  $('#btnFlight').disabled=false;
+  $('#btnFlight').disabled=false; if($('#btnWalk')) $('#btnWalk').disabled=false;
   onResize();
   const v=VIEWS.start(); camera.position.copy(v.p); controls.target.copy(v.t); controls.update();
   applyVisibility(); renderInfo();

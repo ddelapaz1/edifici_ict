@@ -23,6 +23,8 @@ Página web estática publicada con GitHub Pages en <https://ddelapaz1.github.io
 | `js/interiors.js` | Tapas practicables e interior de PAU de fibra, cajas de segregación, roseta de pares y BAT (`lidBox()`) | **Sí** |
 | `js/locals.js` | Locales de la planta baja del edificio (solo `index.html`): `SHOPS` (horno, informática, farmacia, peluquería, comestibles) y `buildOffice()` | **Sí** |
 | `js/flight.js` | Vol lliure: cámara, límites, teclado, ratón, mando y punto de mira | **Sí** |
+| `js/passeig.js` | Passeig a peu en primera persona (solo `index.html`): colisiones, escaleras, balanceo, ruta de la ICT; `FLIGHT.walk` | **Sí** |
+| `js/ascensor.js` | Ascensor (solo `index.html`): cabina, botoneras, llamada desde el rellano, puertas y movimiento (`liftTick()`) | **Sí** |
 | `js/llums.js` | Iluminación de las viviendas: tabla de estancias (`llumsTable`), puntos de luz, interruptores y conmutadores; el sombreador sale de la misma tabla | **Sí** |
 | `js/grafics.js` | Motor gráfico: niveles de calidad, sombreadores, cielo y sol, sombras, posprocesado (AO, resplandor, mapa de tonos) y señal animada | **Sí** |
 | `js/entorn.js` | Entorno: terreno, árboles, bosque, hierba, farolas y cuadrícula de estudio del modo «Només ICT» | **Sí** |
@@ -40,7 +42,7 @@ No hay *build*, ni npm, ni módulos ES: los `<script>` son clásicos y comparten
 Cualquier archivo nuevo que necesite la web debe ir dentro del repositorio y referenciarse con **ruta relativa**
 (nada de CDN), para que funcione igual en local y en GitHub Pages.
 
-Los scripts se cargan en este orden: `vendor/*`, `js/dades.js`, `js/llums.js`, `js/grafics.js`, `js/entorn.js`, (`js/dades-cases.js`), `js/app.js`, `js/coaxial.js`, `js/interiors.js`, (`js/locals.js`), `js/flight.js`,
+Los scripts se cargan en este orden: `vendor/*`, `js/dades.js`, `js/llums.js`, `js/grafics.js`, `js/entorn.js`, (`js/dades-cases.js`), `js/app.js`, `js/coaxial.js`, `js/interiors.js`, (`js/locals.js`), (`js/ascensor.js`), `js/flight.js`, (`js/passeig.js`),
 (`js/cases.js` o `js/config.js`), `js/hud.js` y, al final, `init()` en las casas o `confStart()` en el edificio (inline en la página). Los cambios en `js/app.js` y `js/dades.js` afectan a los dos
 modelos: compruébalos en las dos páginas.
 
@@ -104,6 +106,13 @@ Bloque «RENDIMENT» antes de `loop()` en `js/app.js`:
 - **Vol lliure**: `CFG.flightArea()` da la envolvente del conjunto en metros y `flightBounds()` añade 10 m por los
   lados y por encima de la cubierta. `flightTick()` comparte el bucle del visor y solicita fotogramas al mover la
   cámara. La mira sigue el centro óptico aunque un panel desplace la proyección; clic selecciona y E abre o cierra.
+
+- **Passeig a peu** (`js/passeig.js`): reutiliza entrada, mira y pausa de `js/flight.js`. El cuerpo es un cilindro (radio `WALK_R`) que choca con `COLL`
+  (cajas que registran `aBox()` y `aGeo()`; `noColl` las excluye), con los recintos de `walkInit()` y con las puertas de `LEAVES` en su posición real.
+  Si añades una puerta con otro prefijo de clave, inclúyelo en `walkInit()`. Una pared hecha con `ictMesh` no choca: añádela a la lista `own`.
+  Tras cambiar tabiques, muebles o puertas, comprueba que se sigue llegando a todas las estancias (inundación con `walkMove()`).
+- **Ascensor** (`js/ascensor.js`): `LIFT` guarda cota, puertas y paradas pendientes (`req`). `liftCall(f)` lo llama; `setLiftFloor()` lo coloca de golpe.
+  Hojas con `act`/`isOpen`/`verb` (puertas y botones) delegan la acción en lugar de guardar estado en `S.leaf`.
 
 - **Hojas (`regLeaf`)**, campos opcionales: `needs` (registro que debe estar abierto; si se cierra, la hoja también), `inner` + `shell`
   (mallas que no se dibujan con la hoja cerrada), `shared` + `mate` (mallas que solo se ocultan si también está cerrada la hoja `mate`,

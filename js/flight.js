@@ -1,8 +1,9 @@
-/* Vol lliure: moviment en metres, orientació sense roll i límits propis de cada model. */
+/* Vol lliure: moviment en metres, orientació sense roll i límits propis de cada model.
+   El passeig a peu (js/passeig.js, només l'edifici) comparteix l'entrada, la mira i la pausa: FLIGHT.walk no és null. */
 'use strict';
 
 const FLIGHT_KEYS=new Set(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','KeyW','KeyS','KeyA','KeyD','Space','KeyC','ShiftLeft','ShiftRight']);
-const FLIGHT={enabled:false, source:null, locking:false, keys:new Set(), angles:new THREE.Euler(0,0,0,'YXZ'),
+const FLIGHT={enabled:false, walk:null, source:null, locking:false, keys:new Set(), angles:new THREE.Euler(0,0,0,'YXZ'),
   bounds:null, right:V(0,0,0), forward:V(0,0,0), move:V(0,0,0), pad:null, padButtons:[],
   padTimer:null, aimTimer:null, aim:null, drag:null, dragged:false};
 
@@ -12,6 +13,7 @@ function flightBounds(){
 }
 function flightRotate(yaw,pitch){
   if(!yaw&&!pitch) return;
+  if(FLIGHT.walk){ const k=camera.fov/66; yaw*=k; pitch*=k; }   // amb zoom, la mira gira més a poc a poc
   const a=FLIGHT.angles, limit=Math.PI/2-0.01;
   a.y+=yaw; a.x=THREE.MathUtils.clamp(a.x+pitch,-limit,limit);
   camera.quaternion.setFromEuler(a);
@@ -69,7 +71,7 @@ function flightPollPad(){
 }
 
 function flightTick(dt){
-  if(!FLIGHT.source) return false;
+  if(!FLIGHT.source) return FLIGHT.walk ? walkTick(dt,0,0,false,false) : false;
   const move=flightInputFromKeys(), pad=FLIGHT.source==='pad'&&flightCandidates().find(p=>p.index===FLIGHT.pad);
   let turning=false;
   if(pad){
@@ -79,6 +81,7 @@ function flightTick(dt){
     turning=!!(x||y);
     if(turning) flightRotate(-x*2.1*dt,-y*2.1*dt);
   }
+  if(FLIGHT.walk) return walkTick(dt,move[0],move[1],move[2]<-0.3,flightPrecise()||move[2]>0.3)||turning;
   const moving=move.some(Boolean);
   if(moving) flightMove(...move,dt*(flightPrecise()?0.62:3.1));
   return moving||turning;
@@ -86,24 +89,29 @@ function flightTick(dt){
 
 function flightUI(message=''){
   const f=FLIGHT, hud=$('#flightHUD'), btn=$('#btnFlight'), aim=$('#flightAim');
-  btn.setAttribute('aria-pressed',String(f.enabled));
+  btn.setAttribute('aria-pressed',String(f.enabled&&!f.walk));
   hud.hidden=!f.enabled; aim.hidden=!f.source;
-  $('#view3d').classList.toggle('freeFlight',f.enabled);
+  $('#view3d').classList.toggle('freeFlight',f.enabled); $('#view3d').classList.toggle('walking',!!f.walk);
+  hud.setAttribute('aria-label',f.walk?'Passeig a peu':'Vol lliure');
   if(!f.enabled) return;
   const action=$('#flightAction'), label=$('#flightTarget'), target=f.aim;
-  const hint={mouse:'WASD / Fletxes i roda · Espai / C · Maj per afinar · Esc per pausar',
+  const hint=f.walk ? {mouse:'WASD / Fletxes · Maj per córrer · C per ajupir-se · roda per apropar la vista · V visió ICT · Esc per pausar',
+    pad:'Estics per caminar i mirar · Gallet dret per córrer, esquerre per ajupir-se · B per pausar',
+    drag:'Arrossega per mirar · WASD / Fletxes o la creueta per caminar · Maj per córrer · V visió ICT · Esc per pausar'} : {mouse:'WASD / Fletxes i roda · Espai / C · Maj per afinar · Esc per pausar',
     pad:'Estics per volar i mirar · Gallets per pujar i baixar · B per pausar',
     drag:'Arrossega per mirar · WASD / Fletxes i roda · Espai / C · Esc per pausar'};
   $('#flightHint').textContent=message||hint[f.source]||'Clica el visor o prem Retorn. Amb el comandament, prem A.';
   const of=target?.openId, leaf=target?.leaf;
   const name=leaf?leafName(leaf):target?.id?EL[target.id].name:'';
   label.textContent=name; label.hidden=!name;
-  action.hidden=!(of||leaf);
+  const far=!!f.walk&&target?.dist>WALK_REACH;
+  if(far&&(of||leaf)) label.textContent=name+' · apropa-t\'hi';
+  action.hidden=!(of||leaf)||far;
   if(!action.hidden){
-    const open=leaf?leafOpen(leaf):isOpen(of);
+    const verb=leaf?leafVerb(leaf):isOpen(of)?'Tancar':'Obrir';
     const key=f.source==='pad'?'X':f.source?'E':'';
-    action.textContent=(open?'Tancar':'Obrir')+(key?' ('+key+')':'');
-    action.setAttribute('aria-label',(open?'Tancar ':'Obrir ')+name);
+    action.textContent=verb+(key?' ('+key+')':'');
+    action.setAttribute('aria-label',verb+' '+name);
   }
 }
 function flightPosition(){
@@ -129,7 +137,7 @@ function enableFlight(){
   f.angles.setFromQuaternion(camera.quaternion,'YXZ'); f.angles.z=0;
   f.padTimer=setInterval(flightPollPad,60);
   flightPosition(); flightUI();
-  announce('Vol lliure. Clica el visor o prem Retorn per començar.');
+  announce((f.walk?'Passeig a peu':'Vol lliure')+'. Clica el visor o prem Retorn per començar.');
   renderer.domElement.focus({preventScroll:true});
   invalidate();
 }
@@ -137,12 +145,12 @@ function startFlight(source){
   if(!FLIGHT.enabled) return;
   FLIGHT.source=source;
   FLIGHT.locking=false;
-  camera.position.clamp(FLIGHT.bounds.min,FLIGHT.bounds.max);
+  if(!FLIGHT.walk) camera.position.clamp(FLIGHT.bounds.min,FLIGHT.bounds.max);
   camera.quaternion.setFromEuler(FLIGHT.angles);
   renderer.domElement.focus({preventScroll:true});
   const message=source==='drag'?'Cursor disponible. Arrossega per mirar i clica per seleccionar.':'';
   flightUI(message);
-  announce('Vol lliure actiu. Esc per pausar.');
+  announce((FLIGHT.walk?'Passeig a peu':'Vol lliure')+' actiu. Esc per pausar.');
   invalidate();
 }
 function pauseFlight(message=''){
@@ -152,13 +160,14 @@ function pauseFlight(message=''){
   clearTimeout(FLIGHT.aimTimer); FLIGHT.aimTimer=null;
   clearFlightDrag();
   if(document.pointerLockElement===renderer.domElement) document.exitPointerLock();
-  flightUI(message||'Vol en pausa. Clica el visor o prem Retorn per reprendre.');
-  announce(message||'Vol en pausa. Cursor disponible.');
+  flightUI(message||(FLIGHT.walk?'Passeig':'Vol')+' en pausa. Clica el visor o prem Retorn per reprendre.');
+  announce(message||'En pausa. Cursor disponible.');
   return true;
 }
 function exitFlight(){
   if(!FLIGHT.enabled) return;
   pauseFlight(); clearInterval(FLIGHT.padTimer); FLIGHT.padTimer=null;
+  if(FLIGHT.walk) walkExit();
   FLIGHT.enabled=false; FLIGHT.aim=null; FLIGHT.pad=null; FLIGHT.padButtons=[];
   /* L'òrbita gira al voltant d'un punt sota la càmera. */
   const pitch=Math.min(FLIGHT.angles.x,controls.maxPolarAngle-Math.PI/2);
@@ -172,11 +181,11 @@ function readFlightAim(){
   const r=renderer.domElement.getBoundingClientRect(), v=camera.view;
   const x=r.left+r.width/2-(v?.enabled?v.offsetX:0), y=r.top+r.height/2-(v?.enabled?v.offsetY:0);
   camera.updateMatrixWorld();
-  const hit=leafAt(x,y,true), id=pickAt(x,y,{lookThrough:true,far:hit?hit.dist+0.02:Infinity});
-  if(hit&&hit.dist<=pickAt.dist+0.02) return hit.leaf?{leaf:hit.leaf,id:hit.leaf.of}:null;
+  const hit=leafAt(x,y,true,!!FLIGHT.walk), id=pickAt(x,y,{lookThrough:true,far:hit?hit.dist+0.02:Infinity});
+  if(hit&&hit.dist<=pickAt.dist+0.02) return hit.leaf?{leaf:hit.leaf,id:hit.leaf.of,dist:hit.dist}:null;
   if(!id) return null;
   const e=EL[id], openId=e.openOf||(e.lid?id:null);
-  return {id,openId};
+  return {id,openId,dist:pickAt.dist};
 }
 function queueFlightAim(){
   if(!FLIGHT.source||FLIGHT.aimTimer) return;
@@ -184,7 +193,7 @@ function queueFlightAim(){
   FLIGHT.aimTimer=setTimeout(()=>{
     FLIGHT.aimTimer=null;
     const prev=FLIGHT.aim, aim=FLIGHT.aim=readFlightAim();
-    if(prev?.id!==aim?.id||prev?.leaf!==aim?.leaf||prev?.openId!==aim?.openId) flightUI();
+    if(prev?.id!==aim?.id||prev?.leaf!==aim?.leaf||prev?.openId!==aim?.openId||FLIGHT.walk) flightUI();
   },85);
 }
 function flightSelect(){
@@ -195,6 +204,7 @@ function flightSelect(){
 }
 function flightToggleAim(){
   const aim=FLIGHT.aim=readFlightAim();
+  if(FLIGHT.walk&&aim?.dist>WALK_REACH){ flightUI(); return; }   // a peu cal ser-hi a prop
   if(aim?.leaf) toggleLeaf(aim.leaf);
   else if(aim?.openId){
     const id=aim.openId, open=!isOpen(id);
@@ -217,7 +227,7 @@ function clearFlightDrag(){
   FLIGHT.drag=null; FLIGHT.dragged=false;
 }
 function bindFlight(cv){
-  $('#btnFlight').onclick=()=>{ if(FLIGHT.enabled){ exitFlight(); setPanel('views',false); $('#btnViews').focus(); } else enableFlight(); };
+  $('#btnFlight').onclick=()=>{ if(FLIGHT.walk) exitFlight(); if(FLIGHT.enabled){ exitFlight(); setPanel('views',false); $('#btnViews').focus(); } else enableFlight(); };
   $('#flightExit').onclick=()=>{ exitFlight(); $('#btnViews').focus(); };
   $('#flightAction').onclick=flightToggleAim;
   cv.addEventListener('click',e=>{
@@ -237,7 +247,7 @@ function bindFlight(cv){
     if(FLIGHT.source==='mouse'&&document.pointerLockElement===cv) flightRotate(-(e.movementX||0)*0.0022,-(e.movementY||0)*0.0022);
   });
   cv.addEventListener('pointerdown',e=>{
-    if(FLIGHT.source!=='drag'||e.button!==0||!e.isPrimary) return;
+    if(FLIGHT.source!=='drag'||e.button!==0||FLIGHT.drag||!e.isPrimary&&!FLIGHT.walk) return;
     FLIGHT.drag={id:e.pointerId,x:e.clientX,y:e.clientY,distance:0}; FLIGHT.dragged=false;
     cv.setPointerCapture(e.pointerId);
   });
@@ -254,6 +264,7 @@ function bindFlight(cv){
     if(!FLIGHT.source) return;
     e.preventDefault();
     const delta=e.deltaY*(e.deltaMode===1?16:e.deltaMode===2?cv.clientHeight:1);
+    if(FLIGHT.walk){ walkZoom(THREE.MathUtils.clamp(delta*0.0016,-0.25,0.25)); return; }
     const distance=THREE.MathUtils.clamp(-delta*(e.shiftKey||flightPrecise()?0.001:0.004),-1.2,1.2);
     flightMove(0,Math.sign(distance),0,Math.abs(distance));
   },{passive:false});
@@ -268,6 +279,7 @@ function bindFlight(cv){
     }
     if(!FLIGHT.source) return;
     if(e.code==='KeyE'){ if(!e.repeat) flightToggleAim(); return; }
+    if(FLIGHT.walk&&!e.repeat&&walkKey(e)){ e.preventDefault(); return; }
     if(!FLIGHT_KEYS.has(e.code)) return;
     e.preventDefault(); FLIGHT.keys.add(e.code); requestFrame();
   });

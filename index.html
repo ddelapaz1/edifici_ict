@@ -80,6 +80,7 @@
   <div id="viewMenu" class="pop hidden" role="region" aria-label="Vistes">
    <div class="pophead"><h2>Vistes</h2><button class="panelClose" data-panel="views" aria-label="Tanca el menú de vistes">×</button></div>
    <div class="vgrid">
+    <button id="btnWalk" class="full primary" aria-pressed="false" aria-controls="flightHUD" disabled>Passeig a peu (primera persona)</button>
     <button id="btnFlight" class="full" aria-pressed="false" aria-controls="flightHUD" disabled>Vol lliure</button>
     <button data-view="complet">Edifici complet</button>
     <button data-view="oberta">Façana oberta</button>
@@ -123,6 +124,7 @@
     <li><b>Clic</b> en un interruptor o commutador dels habitatges: encén o apaga la llum de l'estança.</li>
     <li><b>Arrossegar</b>: girar · <b>roda o pinça</b>: zoom · <b>botó dret o dos dits</b>: desplaçar.</li>
     <li><b>Vol lliure</b> a «Vistes»: clica el visor per mirar amb el ratolí. WASD o fletxes i roda per volar, Espai/C per pujar i baixar, Maj per afinar, E per obrir o tancar i Esc per pausar. Al comandament, A selecciona i X obre o tanca.</li>
+    <li><b>Passeig a peu</b> a «Vistes»: comences al carrer i has d'obrir les portes (E). WASD o fletxes per caminar, Maj per córrer, C per ajupir-se, roda per apropar la vista i V per veure la instal·lació a través de les parets. Crida l'ascensor amb el botó del replà i, a dins, tria la planta amb la botonera o amb els números.</li>
     <li><b>Barra de baix</b>: mode de visualització, <b>Senyal</b> (polsos que recorren els cables) i hora del dia.</li>
     <li><b>Plantes</b> (a la dreta): aïlla una planta o tria un habitatge.</li>
     <li><b>Capes</b>: què es veu, colors dels cables i qualitat gràfica · <b>Vistes</b>: punts de vista preparats.</li>
@@ -166,7 +168,9 @@
 <script src="js/coaxial.js"></script>
 <script src="js/interiors.js"></script>
 <script src="js/locals.js"></script>
+<script src="js/ascensor.js"></script>
 <script src="js/flight.js"></script>
+<script src="js/passeig.js"></script>
 <script src="js/config.js"></script>
 <script src="js/hud.js"></script>
 <script>confStart();</script>

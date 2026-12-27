@@ -1771,6 +1771,7 @@ function select(id, opts={}){
   if(!id && !Q.active && !opts.keepPanel) openDrawer('right',false);
   if(id && opts.fromList && !EL[id].noModel) frameEl(id);
   if(id && Q.active) quizPick(id);
+  if(id){ meterFollow(id); workEvent('elem',id); }
 }
 /* un segon clic sobre l'element seleccionat el deselecciona (al mode «Comprova», cada clic és una resposta) */
 function clickDesel(id){ return !!id && id===S.selected && !Q.active; }
@@ -2258,40 +2259,6 @@ function navUI(){
 }
 
 /* ===================================================================
-   ACTIVITATS
-   =================================================================== */
-const Q = {active:false, i:0, done:new Set(), fb:null, order:null};
-function renderQuiz(){
-  const box=$('#modePanel'), q=QUIZ[Q.i];
-  let body='';
-  if(q.type==='pick') body=`<p class="small">Selecciona'l fent clic a l'escena o des de la llista d'elements de l'esquerra.</p>`;
-  if(q.type==='mcq') body=`<div class="mcq">${q.opts.map((o,i)=>`<button data-mcq="${i}">${String.fromCharCode(97+i)}) ${esc(o)}</button>`).join('')}</div>`;
-  if(q.type==='order'){
-    Q.order ||= q.items.slice();
-    body=`<ol class="ord" style="padding-left:18px">${Q.order.map((o,i)=>`<li><span>${esc(o)}</span><button data-up="${i}" aria-label="Puja ${esc(o)}" ${i===0?'disabled':''}>↑</button><button data-dn="${i}" aria-label="Baixa ${esc(o)}" ${i===Q.order.length-1?'disabled':''}>↓</button></li>`).join('')}</ol><button data-qact="checkorder" class="on">Comprova l'ordre</button>`;
-  }
-  box.innerHTML=`<div class="modebox"><h2>Comprova què has après</h2>
-   <div class="qlist" role="group" aria-label="Activitats">${QUIZ.map((x,i)=>`<button data-q="${i}" class="${Q.done.has(i)?'done':''} ${i===Q.i?'on':''}" aria-label="Activitat ${i+1}${Q.done.has(i)?' (feta)':''}">${i+1}${Q.done.has(i)?' ✓':''}</button>`).join('')}</div>
-   <h3>Activitat ${Q.i+1} de ${QUIZ.length}</h3><p><b>${esc(q.q)}</b></p>${body}
-   ${Q.fb?`<div class="fb ${Q.fb.ok?'ok':'ko'}" role="status">${Q.fb.ok?'✓ ':'✗ '}${esc(Q.fb.t)}${Q.fb.ok?'':' Torna-ho a provar.'}</div>`:''}
-   <div class="stepnav"><button data-qact="prev" ${Q.i===0?'disabled':''}>◀ Anterior</button><button data-qact="next" ${Q.i===QUIZ.length-1?'disabled':''}>Següent ▶</button><button data-qact="exit">Sortir</button></div>
-   <p class="small muted" style="margin-bottom:0">${Q.done.size} de ${QUIZ.length} activitats completades. Sense límit de temps ni penalitzacions.</p></div>`;
-}
-function quizPick(id){
-  const q=QUIZ[Q.i]; if(q.type!=='pick') return;
-  if(q.ok(id)){ Q.fb={ok:true,t:q.good}; Q.done.add(Q.i); } else Q.fb={ok:false,t:q.hint(id)};
-  renderQuiz();
-}
-function setLearn(m){
-  S.learn=m; $$('[data-learn]').forEach(b=>b.setAttribute('aria-pressed', String(b.dataset.learn===m)));
-  Q.active = m==='quiz';
-  if(m==='quiz'){ Q.fb=null; renderQuiz(); }
-  else $('#modePanel').innerHTML='';
-  renderInfo();
-  if(m!=='free') openDrawer('right',true);
-}
-
-/* ===================================================================
    DIÀLEGS, ESDEVENIMENTS I INICI
    =================================================================== */
 /* calaixos plegables: Elements (esquerra) i Fitxa (dreta).
@@ -2403,17 +2370,7 @@ function bindEvents(){
     if(e.target.name==='ritsCap'){ setCap(e.target.value); }
     if(e.target.name==='ritsLook'){ S.ritsLook=e.target.value; applyVisibility(); renderInfo(); }
   });
-  $('#modePanel').addEventListener('click',e=>{
-    const b=e.target.closest('button'); if(!b) return;
-    if(b.dataset.q!==undefined){ Q.i=+b.dataset.q; Q.fb=null; Q.order=null; renderQuiz(); }
-    const qa=b.dataset.qact, q=QUIZ[Q.i];
-    if(qa==='prev'){ Q.i--; Q.fb=null; Q.order=null; renderQuiz(); } if(qa==='next'){ Q.i++; Q.fb=null; Q.order=null; renderQuiz(); }
-    if(qa==='exit') setLearn('free');
-    if(b.dataset.mcq!==undefined){ const i=+b.dataset.mcq; Q.fb = i===q.ok ? {ok:true,t:q.good} : {ok:false,t:q.why[i]}; if(i===q.ok) Q.done.add(Q.i); renderQuiz(); }
-    if(b.dataset.up!==undefined){ const i=+b.dataset.up; [Q.order[i-1],Q.order[i]]=[Q.order[i],Q.order[i-1]]; Q.fb=null; renderQuiz(); $(`[data-up="${i-1}"]`)?.focus(); }
-    if(b.dataset.dn!==undefined){ const i=+b.dataset.dn; [Q.order[i+1],Q.order[i]]=[Q.order[i],Q.order[i+1]]; Q.fb=null; renderQuiz(); $(`[data-dn="${i+1}"]`)?.focus(); }
-    if(qa==='checkorder'){ const ok=Q.order.join('|')===q.ok.join('|'); Q.fb= ok?{ok:true,t:q.good}:{ok:false,t:q.bad}; if(ok) Q.done.add(Q.i); renderQuiz(); }
-  });
+  bindQuiz();
   $$('[data-learn]').forEach(b=>b.onclick=()=>setLearn(b.dataset.learn));
   $('#btnConcepts').onclick=()=>$('#dlgConcepts').showModal(); $('#btnAbout').onclick=()=>$('#dlgAbout').showModal(); $('#btnHelp').onclick=()=>$('#help').classList.toggle('hidden');
   $$('.closeDlg').forEach(b=>b.onclick=()=>b.closest('dialog').close());

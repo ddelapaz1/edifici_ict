@@ -215,46 +215,8 @@ for (const id of ['rp_fo','pi_fo','pi_pt']) {
 { const c=CONCEPTS.find(x=>x[0]==='RITU'); if (c) c[1]=c[1].replace("No s'aplica a l'edifici del model.","És el recinte d'aquest conjunt de cases."); }
 CONCEPTS.push(['Conjunt de cases unifamiliars',"En un conjunt de cases la ICT és comuna, com en un edifici: hi ha un recinte (aquí el RITU), una canalització principal soterrada o pel soterrani comunitari i un registre secundari a cada derivació. Des de cada registre secundari, la canalització secundària va directament al RTR de cada casa."]);
 
-QUIZ.splice(0, QUIZ.length,
- {type:'pick', q:'Localitza el RITU al model o a la llista d\'elements.', ok:id=>id==='rits',
-  hint:id=> id==='rp_fo'||id==='rp_pt'||id==='capcalera' ? 'Aquest element és dins del RITU. Selecciona el recinte sencer (o la seva porta).' : id==='torre' ? 'Aquesta és la torre d\'antenes. El RITU és el recinte que hi ha al davant.' : 'El RITU és la caseta de l\'extrem dret del conjunt, al costat de la torre d\'antenes.',
-  good:'Correcte! El RITU és el recinte únic: fa de RITI i de RITS alhora.'},
- {type:'mcq', q:'Per què aquest conjunt té un RITU i no un RITI i un RITS?', opts:[
-   'Perquè les cases no tenen televisió per satèl·lit.',
-   'Perquè en conjunts de cases unifamiliars (i en edificis petits) el RD 346/2011 permet un sol recinte que faci les dues funcions.',
-   'Perquè el RITU només serveix per a la fibra òptica.',
-   'Perquè cada casa té el seu propi RITS.'], ok:1,
-  why:['La capçalera de RTV també hi és, amb les antenes al costat.','','Al RITU hi ha la capçalera de RTV i els registres principals de fibra i de parells.','Hi ha un sol recinte per a tot el conjunt.'],
-  good:'Correcte! El RITU reuneix en un sol local la capçalera de RTV i els punts d\'interconnexió dels operadors.'},
- {type:'pick', q:'Selecciona un registre secundari.', ok:id=>/^rs_\d$/.test(id),
-  hint:id=> /^(deriv|cseg|bucle)_/.test(id) ? 'Aquest element és dins d\'un registre secundari. Selecciona la caixa que l\'allotja.' : id==='canal_principal' ? 'Aquesta és la canalització principal: segueix-la pel soterrani fins a una caixa al mur.' : 'Els registres secundaris són al soterrani, al mur de davant, sota les mitgeres de cada parella de cases.',
-  good:'Correcte! Cada registre secundari dona servei a una parella de cases.'},
- {type:'mcq', q:'Per on passa la canalització principal en aquest conjunt?', opts:[
-   'Per un patinet vertical de cada casa.',
-   'Per la coberta de les cases.',
-   'Pel sostre del soterrani comunitari, arran del mur de davant, des del RITU fins als registres secundaris.',
-   'No n\'hi ha: cada casa té el seu cable des del carrer.'], ok:2,
-  why:['En un edifici sí que és vertical; aquí les cases són adossades i la canalització és horitzontal.','Per sobre de terra només hi ha l\'enllaç superior, entre les antenes i el RITU.','','La ICT és comuna: els operadors arriben al RITU i des d\'allà es distribueix.'],
-  good:'Correcte! Baixa del RITU al soterrani i va pel sostre fins als dos registres secundaris.'},
- {type:'pick', q:'Troba un PAU de la casa 3.', ok:id=>/^pau_(rtv|fo|pt)_0C$/.test(id),
-  hint:id=> id==='rtr_0C' ? 'Has triat el registre de terminació de xarxa, que és la caixa. El PAU és a dins: obre\'l amb el botó «Obrir» del panell.' : /_0[ABD]$/.test(id) ? 'Aquest element és d\'una altra casa. La casa 3 és la tercera des de l\'esquerra.' : 'Els PAU són dins del registre de terminació de xarxa del rebedor de la casa.',
-  good:'Correcte! Has trobat un PAU, dins del registre de terminació de xarxa.'},
- {type:'mcq', q:'Al registre secundari 2 hi ha derivadors de 16 dB i al registre 1, de 12 dB. Per què?', opts:[
-   'Perquè les cases 1 i 2 tenen més preses.',
-   'Perquè el registre 2 és el primer que troba el senyal: hi arriba més nivell i se\'n pot derivar menys proporció, de manera que totes les cases en reben un de semblant.',
-   'Perquè els derivadors de 16 dB amplifiquen el senyal.',
-   'És indiferent: es podrien intercanviar.'], ok:1,
-  why:['Totes les cases tenen la mateixa dotació.','','Els derivadors són passius: no amplifiquen mai.','Si s\'intercanviessin, les cases 3 i 4 rebrien massa senyal i les 1 i 2, massa poc.'],
-  good:'Correcte! La pèrdua de derivació és més gran on el senyal és més fort, a prop de la capçalera.'},
- {type:'pick', q:'Selecciona una canalització secundària (de qualsevol casa).', ok:id=>/^cs_/.test(id),
-  hint:id=> /^xs/.test(id) ? 'Has triat els cables de dispersió (xarxa). La canalització és el tub que els allotja.' : id==='canal_principal' ? 'Aquesta és la canalització principal. La secundària surt per dalt dels registres secundaris cap a cada casa.' : 'Els tubs de la canalització secundària surten per dalt del registre secundari i pugen per la mitgera fins al RTR.',
-  good:'Correcte! Tres tubs de Ø25 mm per casa, del registre secundari al RTR.'},
- {type:'order', q:'Ordena els trams de la xarxa de fibra, des de l\'operador fins a l\'usuari.', items:['Dispersió','Interior d\'usuari','Alimentació','Distribució'], ok:['Alimentació','Distribució','Dispersió','Interior d\'usuari'],
-  bad:'Encara no. Recorda: l\'operador arriba fins al RITU (alimentació), va pel soterrani fins als registres secundaris (distribució), entra a la casa (dispersió) i es reparteix per les estàncies (interior).',
-  good:'Correcte! Alimentació → distribució → dispersió → interior d\'usuari.'}
-);
-
 SIMPLIFICATIONS.splice(0, SIMPLIFICATIONS.length,
+ SIMPLIFICATIONS[0],
  "Interiors practicables: el PAU de fibra, la caixa de segregació, la roseta de parells i les BAT s'obren per veure com són per dins. La tapa del PAU de fibra i les plaques de les BAT, que en realitat es desmunten, aquí s'abaten. L'interior del PAU de fibra segueix fotos del fabricant; els altres són genèrics. Les fibres es dibuixen més gruixudes. Els PAU de RTV i de TBA i els derivadors són blocs segellats i no s'obren.",
  'Model didàctic simplificat. La configuració real depèn del projecte i de la normativa aplicable.',
  'Conjunt de 4 cases (4 PAU). Cada casa té a la planta baixa una distribució semblant (amb les estàncies més grans) i la mateixa ICT que els habitatges del model de l\'edifici (sala d\'estar, cuina, dos dormitoris, bany i rebedor); les golfes són traster i no porten preses.',

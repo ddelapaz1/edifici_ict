@@ -1258,45 +1258,8 @@ const CONCEPTS = [
 
 /* ---------------- Activitats ---------------- */
 if (MODEL==='edifici') CONCEPTS.push(['Fibra en estrella o en arbre-branca',`<b>Estrella:</b> un cable de dues fibres per habitatge, directe del RITI al PAU; el registre secundari és només un lloc de pas. El RD 346/2011 la preveu fins a ${FO_STAR_MAX} PAU (amb més, només si la canalització principal ho permet i el projecte ho justifica).<br><b>Arbre-branca:</b> un sol cable multifibra puja per l'edifici i a cada planta una caixa de segregació en separa les fibres i les empalma amb les escomeses.<br>Aquest edifici té ${CONF.N} PAU i la fibra és en ${CONF.star?'estrella':'arbre-branca'}.`]);
-const QUIZ = [
- {type:'pick', q:'Localitza el RITI al model o a la llista d\'elements.', ok:id=>id==='riti',
-  hint:id=> id==='rits' ? 'Has triat el RITS, el recinte superior de la coberta (RTV). El RITI és el recinte inferior, a la planta baixa.' : id==='rp_fo'||id==='rp_pt' ? 'Has triat un registre principal, que és a dins del RITI. Selecciona el local sencer.' : 'Aquest no és el RITI. Busca un local a la planta baixa, al costat del vestíbul, d\'on surt la canalització principal.',
-  good:'Correcte! El RITI és el local de la planta baixa que allotja els registres principals.'},
- {type:'pick', q:'Selecciona una canalització secundària (de qualsevol habitatge).', ok:id=>/^cs_/.test(id),
-  hint:id=> /^xs/.test(id) ? 'Has triat els cables de dispersió (xarxa). La canalització és el tub que els allotja.' : id==='canal_principal' ? 'Aquesta és la canalització principal (vertical). La secundària va horitzontal fins als habitatges.' : /^ci_/.test(id) ? 'Aquesta és la canalització interior d\'usuari. La secundària va del registre secundari al registre de terminació de xarxa.' : 'Busca els tubs horitzontals que surten del registre secundari cap als habitatges.',
-  good:'Correcte! La canalització secundària va del registre secundari al registre de terminació de xarxa.'},
- {type:'pick', q:'Troba un PAU de l\'habitatge 2n A.', ok:id=>/^pau_(rtv|fo|pt)_2A$/.test(id),
-  hint:id=> id==='rtr_2A' ? 'Has triat el registre de terminació de xarxa, que és la caixa. El PAU és a dins: obre\'l amb el botó «Obrir» del panell.' : /ont|router/.test(id) ? 'Aquest és un equip de l\'usuari, no el PAU. El PAU és dins del registre de terminació de xarxa.' : 'Obre el menú «Vistes», tria la 2a planta i la porta A i prem «Veure l\'habitatge». Després obre el registre del rebedor i tria un dels punts que hi ha a dins.',
-  good:'Correcte! Has trobat un PAU, dins del registre de terminació de xarxa.'},
- {type:'mcq', q:'Què és una BAT i on s\'allotja?', opts:[
-   'Una caixa encastada que allotja els cables de l\'habitatge.',
-   'El connector on l\'usuari connecta l\'equip terminal; s\'allotja dins del registre de presa.',
-   'El punt on acaba la xarxa de dispersió, dins del registre de terminació de xarxa.',
-   'Un equip actiu que reparteix el senyal entre les estàncies.'], ok:1,
-  why:['Això és el registre de presa: la caixa. La BAT és el connector que hi ha a dins.','','Això és el PAU, no la BAT.','Els elements que reparteixen (repartidor, encaminador) no són la BAT. La BAT és un connector passiu.'],
-  good:'Correcte! La BAT és la presa; el registre de presa és la caixa que l\'allotja.'},
- {type:'mcq', q:'Quina és la diferència entre el registre de terminació de xarxa i el PAU?', opts:[
-   'Són el mateix element amb dos noms.',
-   'El registre de terminació de xarxa és la caixa; el PAU és el punt de connexió que hi ha a dins.',
-   'El PAU és a la zona comuna i el registre és dins de l\'habitatge.',
-   'El registre de terminació de xarxa és l\'ONT de l\'operador.'], ok:1,
-  why:['No: un és un contenidor i l\'altre un punt de connexió.','','Tots dos són dins de l\'habitatge: el PAU és dins del registre.','L\'ONT és un equip de l\'usuari; el registre és una caixa de la ICT.'],
-  good:'Correcte! La caixa (registre) allotja el punt de connexió (PAU).'},
- {type:'pick', q:'Troba la presa de fibra òptica (BAT òptica) d\'un habitatge qualsevol.', ok:id=>/^(bat|rp)_fo_sala_/.test(id),
-  hint:id=> /^pau_fo_/.test(id) ? 'Aquest és el PAU de fibra, al registre de terminació de xarxa. La presa òptica és a l\'estància principal.' : /^ont_/.test(id) ? 'Aquesta és l\'ONT, l\'equip que s\'hi connecta. Busca la presa de la paret, just a sota.' : /^(bat|rp)_dat/.test(id) ? 'Aquesta és una presa RJ45 de parells trenats. La presa òptica és al seu costat, a menys de 50 cm.' : 'Pista: la normativa la situa a una estància principal, preferiblement la sala d\'estar, a prop de la BAT RJ45 doble.',
-  good:'Correcte! La presa òptica és a la sala d\'estar, a prop de la BAT RJ45 doble, i permet tenir l\'ONT i l\'encaminador a l\'estància principal.'},
- {type:'mcq', q:'Quantes preses de RTV ha de tenir un habitatge amb sala d\'estar, cuina, dos dormitoris i un bany?', opts:['Dues: una a cada estància principal.','Quatre: una per estància, sense comptar el bany.','Cinc: una per estància, bany inclòs.','Una, al costat del PAU.'], ok:1,
-  why:['Dues és el mínim, però la norma demana una presa per estància (excepte banys i trasters).','','El bany i el traster no es compten.','Al costat del PAU hi ha el registre configurable, no la presa de RTV.'],
-  good:'Correcte! Una presa de RTV per estància, excepte banys i trasters: sala, cuina i dos dormitoris.'},
- {type:'pick', q:'Al RITS, localitza la barra col·lectora de terra.', ok:id=>id==='rits_terra',
-  hint:id=> id==='rits_equip' ? 'Has triat una connexió equipotencial. Segueix-la fins a la barra de coure on acaben totes.' : id==='rits_quadre' ? 'Aquest és el quadre de protecció elèctrica. La barra de terra és a la paret del fons, a la part alta.' : /^cap_|capcalera/.test(id) ? 'Això és part de la capçalera. Busca l\'anell verd i groc i la barra de coure, a la part alta de la paret del fons.' : 'Obre el RITS amb «Interior del RITS» i busca la barra de coure a la part alta de la paret del fons, a l\'esquerra.',
-  good:'Correcte! A la barra col·lectora hi arriben l\'anell de terra, les connexions equipotencials i el conductor cap a la terra general de l\'edifici.'},
- {type:'order', q:'Ordena els trams de la xarxa de fibra, des de l\'operador fins a l\'usuari.', items:['Dispersió','Interior d\'usuari','Alimentació','Distribució'], ok:['Alimentació','Distribució','Dispersió','Interior d\'usuari'],
-  bad:'Encara no. Recorda: l\'operador arriba fins al RITI (alimentació), puja per l\'edifici (distribució), entra a l\'habitatge (dispersió) i es reparteix per les estàncies (interior).',
-  good:'Correcte! Alimentació → distribució → dispersió → interior d\'usuari.'}
-];
-
 const SIMPLIFICATIONS = [
+ "Mesurador de camp: les lectures són calculades, no reals. Surten d'un nivell de capçalera d'exemple menys les pèrdues dels metres de cable del model, dels derivadors, del PAU i de la presa, amb petites variacions a l'atzar. Els canals, les freqüències i les modulacions són d'exemple. Els límits són els del RD 346/2011 (annex I, 4.5, i annex II). Només es mesura el cable de distribució 1.",
   "«Senyal»: els polsos que recorren els cables són una animació didàctica. El color indica la tecnologia i el moviment el sentit, però no la velocitat real ni el nivell del senyal.",
   "L'entorn (carrer, arbres, muntanyes, cel i posició del sol) és ambientació: no correspon a cap lloc real.",
  'Model didàctic simplificat. La configuració real depèn del projecte i de la normativa aplicable.',

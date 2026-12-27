@@ -17,7 +17,7 @@ Página web estática publicada con GitHub Pages en <https://ddelapaz1.github.io
 | `index.html` | Página del edificio: marcado de la interfaz y carga de los scripts | **Sí** |
 | `cases.html` | Página de las casas adosadas (mismo marcado, con `data-model="cases"` y sus vistas) | **Sí** |
 | `css/ict.css` | Estilos de la interfaz (compartidos) | **Sí** |
-| `js/dades.js` | Datos: `UNITS`, `SERVICES`, `TRAMS`, `TECHS`, registro `EL`, `CONCEPTS`, `QUIZ`, `SIMPLIFICATIONS` | **Sí** |
+| `js/dades.js` | Datos: `UNITS`, `SERVICES`, `TRAMS`, `TECHS`, registro `EL`, `CONCEPTS`, `SIMPLIFICATIONS` | **Sí** |
 | `js/app.js` | Aplicación: geometría, interfaz, visibilidad, selección, etiquetas y arranque (`init()`) | **Sí** |
 | `js/coaxial.js` | Red interior de usuario de todos los servicios: rutas empotradas, registros de paso, tabiques (`ENVANS`), trasdosado del RTR (`XTR`) y comprobador | **Sí** |
 | `js/interiors.js` | Tapas practicables e interior de PAU de fibra, cajas de segregación, roseta de pares y BAT (`lidBox()`) | **Sí** |
@@ -29,6 +29,12 @@ Página web estática publicada con GitHub Pages en <https://ddelapaz1.github.io
 | `js/grafics.js` | Motor gráfico: niveles de calidad, sombreadores, cielo y sol, sombras, posprocesado (AO, resplandor, mapa de tonos) y señal animada | **Sí** |
 | `js/entorn.js` | Entorno: terreno, árboles, bosque, hierba, farolas y cuadrícula de estudio del modo «Només ICT» | **Sí** |
 | `js/hud.js` | Interfaz flotante: barra de modos, selector de plantas, señal, hora del día, pantalla de carga; `hudSync()` | **Sí** |
+| `js/mesura.js` | Medidor de campo virtual: modelo de señal (`mesPath()`, `mesRead()`, `mesFO()`), puntos (`mesPoints()`) y pantalla (`meterDraw()`) | **Sí** |
+| `js/banc.js` | Banco de actividades: `bancBuild(semilla)` | **Sí** |
+| `js/activitats.js` | Modo «Comprova què has après» (`Q`) y trabajo del alumno (`WORK`): registro de pasos, puntuación, guardar y continuar | **Sí** |
+| `js/informe.js` | Contenedor cifrado `.ict` (`icPack()`, `icUnpack()`) e informe PDF (`PdfDoc`, `reportPDF()`), sin librerías | **Sí** |
+| `js/professor.js` | Modo profesor: nombres ocultos, escenas, tareas por enlace (`?feina=`) y revisión de entregas (`revCheck()`) | **Sí** |
+| `css/eines.css` | Estilos de las cinco piezas anteriores | **Sí** |
 | `js/config.js` | Ventana «Configura l'edifici» (solo `index.html`), selectores de plantas y viviendas, y arranque `confStart()` | **Sí** |
 | `fonts/` | Tipografía Barlow (OFL) en woff2 | **No** |
 | `js/dades-cases.js` | Datos del modelo de casas (solo `cases.html`): casas, registros secundarios, textos del RITU | **Sí** |
@@ -43,13 +49,13 @@ Cualquier archivo nuevo que necesite la web debe ir dentro del repositorio y ref
 (nada de CDN), para que funcione igual en local y en GitHub Pages.
 
 Los scripts se cargan en este orden: `vendor/*`, `js/dades.js`, `js/llums.js`, `js/grafics.js`, `js/entorn.js`, (`js/dades-cases.js`), `js/app.js`, `js/coaxial.js`, `js/interiors.js`, (`js/locals.js`), (`js/ascensor.js`), `js/flight.js`, `js/passeig.js`,
-(`js/cases.js` o `js/config.js`), `js/hud.js` y, al final, `init()` en las casas o `confStart()` en el edificio (inline en la página). Los cambios en `js/app.js` y `js/dades.js` afectan a los dos
+(`js/cases.js` o `js/config.js`), `js/hud.js`, `js/mesura.js`, `js/banc.js`, `js/activitats.js`, `js/informe.js`, `js/professor.js` y, al final, `init()` en las casas o `confStart()` en el edificio (inline en la página). Los cambios en `js/app.js` y `js/dades.js` afectan a los dos
 modelos: compruébalos en las dos páginas.
 
 1. **Datos** (`js/dades.js`): `UNITS`, `SERVICES`, `TRAMS`, `TECHS` y el registro `EL` de elementos, creados con
    `def({...})`, `RD(...)` (elementos del RITS) y `RE(...)`. Cada elemento tiene `id`, `fam`, `layer`, `svc`, `floor`,
    `parent` y los textos de la ficha (`name`, `what`, `purpose`, `where`, `connects`, `example`, `confusion`), además
-   de `nets`, `canals` y `links`. También `CONCEPTS`, `QUIZ` (modo «Comprova què has après») y `SIMPLIFICATIONS`.
+   de `nets`, `canals` y `links`. También `CONCEPTS` y `SIMPLIFICATIONS`. Las actividades están en `js/banc.js`.
 2. **Aplicación** (`js/app.js`): geometría, interfaz, visibilidad, selección, etiquetas y arranque (`init()`).
 
 ## Cómo se construyen los modelos 3D
@@ -150,6 +156,16 @@ Bloque «RENDIMENT» antes de `loop()` en `js/app.js`:
   ≥ 38 px (se usa en pizarra digital).
 - La barra y el selector de plantas no tienen lógica propia: llaman a `setMode`, `setView` o a los `select` del panel «Què es veu».
   Si cambia el estado desde otro sitio, `syncControls()` o `updateStatus()` ya llaman a `hudSync()`.
+
+### Medidor, actividades y modo profesor
+
+- **Medidor**: el nivel sale de `HEAD` menos las pérdidas reales del camino (longitud de `G.cables`, `TAPS`, `PAURTV`). Si cambias un derivador, un PAU o un recorrido,
+  las lecturas cambian solas; comprueba que las tomas siguen dentro de norma en 2 × 1, 4 × 4, 8 × 4 y las casas. `MES.seed` varía las lecturas de cada alumno.
+- **Banco**: `mcq` con 5 opciones, la primera es la correcta (se barajan), retroacción en todas y longitudes parecidas. Cada error resta un 25 %. No cambies los `id`
+  (están en trabajos guardados y enlaces de tarea) ni el orden de las llamadas a `rnd()`: cambiarían los enunciados de los trabajos ya empezados. Añade las nuevas al final.
+- **Trabajo**: `workEvent()` encadena cada paso con el anterior (`workChain()` lo comprueba). `MES.saved` y `WORK.meas` son la misma lista: modifícala, no la sustituyas.
+- **Cifrado**: la clave de los `.ict` depende de la longitud del fichero. El código es público: disuade, no es seguridad fuerte. Si cambias el formato, sube la versión de la cabecera.
+- El PDF lleva cifrado estándar (AES-256, R6) y el `.ict` dentro. Tras tocarlo, ábrelo con Vista Previa y con Chrome.
 
 ### Dónde está cada cosa (busca por nombre de función)
 

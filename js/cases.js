@@ -41,6 +41,7 @@ ENVANS.W=[
   ['x',ENVANS.xm,-2.2,1.6,[]],
   ['x',ENVANS.xr,ENVANS.xm,2.95,[[-6.6,-5.85]]]
 ];
+ENVANS.doors=[['d2','del dormitori 2','z',ENVANS.xm,-0.6,0.4,1],['d1','del dormitori 1','z',ENVANS.xm,1.75,2.45,1],['ban','del bany','x',2.95,-5.85,-6.6,1]];   // portes interiors (innerDoor)
 for(const [k,q] of Object.entries(PPOS)) if(/_(cuina|sala)$/.test(k)) q.x-=HAB.db;
 /* piscines semienterrades [x0, x1, z0, z1] (làmina d'aigua) a les cases dels extrems. L'aparcament és a sota: el vas només
    baixa fins a la cota −0,80 (2,2 m lliures) i l'aigua, d'1 m de fondària, queda enlairada amb una tarima */
@@ -91,7 +92,7 @@ function casesMats(){
 function buildArchitecture(){
   makePairs(); casesMats();
   buildTerrain(); buildBasementC();
-  for(const u of UNITS){ buildHouse(u); buildPartitions(u); buildFurniture(u); }
+  for(const u of UNITS){ buildHouse(u); buildPartitions(u); buildFurniture(u); buildLlums(u); }
   buildGardens(); buildStreet(); buildRITUSite();
   flushArch();
 }

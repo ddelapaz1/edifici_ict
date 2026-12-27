@@ -22,6 +22,7 @@ Página web estática publicada con GitHub Pages en <https://ddelapaz1.github.io
 | `js/coaxial.js` | Red interior de usuario de todos los servicios: rutas empotradas, registros de paso, tabiques (`ENVANS`), trasdosado del RTR (`XTR`) y comprobador | **Sí** |
 | `js/locals.js` | Locales de la planta baja del edificio (solo `index.html`): `SHOPS` (horno, informática, farmacia, peluquería, comestibles) y `buildOffice()` | **Sí** |
 | `js/flight.js` | Vol lliure: cámara, límites, teclado, ratón, mando y punto de mira | **Sí** |
+| `js/llums.js` | Iluminación de las viviendas: tabla de estancias (`llumsTable`), puntos de luz, interruptores y conmutadores; el sombreador sale de la misma tabla | **Sí** |
 | `js/grafics.js` | Motor gráfico: niveles de calidad, sombreadores, cielo y sol, sombras, posprocesado (AO, resplandor, mapa de tonos) y señal animada | **Sí** |
 | `js/entorn.js` | Entorno: terreno, árboles, bosque, hierba, farolas y cuadrícula de estudio del modo «Només ICT» | **Sí** |
 | `js/hud.js` | Interfaz flotante: barra de modos, selector de plantas, señal, hora del día, pantalla de carga; `hudSync()` | **Sí** |
@@ -38,7 +39,7 @@ No hay *build*, ni npm, ni módulos ES: los `<script>` son clásicos y comparten
 Cualquier archivo nuevo que necesite la web debe ir dentro del repositorio y referenciarse con **ruta relativa**
 (nada de CDN), para que funcione igual en local y en GitHub Pages.
 
-Los scripts se cargan en este orden: `vendor/*`, `js/dades.js`, (`js/dades-cases.js`), `js/grafics.js`, `js/entorn.js`, `js/app.js`, `js/coaxial.js`, (`js/locals.js`), `js/flight.js`,
+Los scripts se cargan en este orden: `vendor/*`, `js/dades.js`, `js/llums.js`, `js/grafics.js`, `js/entorn.js`, (`js/dades-cases.js`), `js/app.js`, `js/coaxial.js`, (`js/locals.js`), `js/flight.js`,
 (`js/cases.js` o `js/config.js`), `js/hud.js` y, al final, `init()` en las casas o `confStart()` en el edificio (inline en la página). Los cambios en `js/app.js` y `js/dades.js` afectan a los dos
 modelos: compruébalos en las dos páginas.
 
@@ -107,6 +108,10 @@ Bloque «RENDIMENT» antes de `loop()` en `js/app.js`:
   (mallas que no se dibujan con la hoja cerrada), `shared` + `mate` (mallas que solo se ocultan si también está cerrada la hoja `mate`,
   como los adaptadores SC/APC de las CTO) y `onMove(l)` (geometría que sigue a la hoja, como las fibras flexibles de las CTO).
 
+- **Hojas cerradas de las viviendas** (`arm|int|por|rpl`): `leafProxies()` las fusiona por vivienda y tipo; las sueltas solo se dibujan si alguna del grupo está abierta.
+- **Tabiques, puertas y muebles**: si mueves un tabique, cambia también `llumsTable()` y `doors`. Comprueba que ninguna hoja toca un mueble al abrirse
+  (1 m libre ante el balcón, armarios y electrodomésticos). El dormitorio M lleva puerta corredera porque una batiente tocaría la cama.
+
 ### Motor gráfico (`js/grafics.js`)
 
 - `gfxFrame(changed)` dibuja cada fotograma en HDR: escena → AO → resplandor y contorno de la selección → mapa de tonos. Con la
@@ -150,6 +155,8 @@ Bloque «RENDIMENT» antes de `loop()` en `js/app.js`:
 | Modelos glTF | `MODELS`, `loadModel()`, `placeModel()`, `modelPoint()` (al final de `app.js`) |
 | Paisaje de fondo | `buildLandscape()` y `landscapeVisibility()` en `app.js`; `entornBuild(spec)` y el resto en `js/entorn.js` |
 | Cocina (módulos de 60 cm alineados con las juntas), nevera y lavavajillas practicables | `buildFurniture()`, `buildFridgeCansAndDoor()` (hoja `nev:<vivienda>`), `buildDishwasher()` (hoja `rpl:<vivienda>`) |
+| Puertas interiores (hojas `por:`; lista `doors` de `distOf(u)`), armarios practicables (`arm:`) | `innerDoor()`, `armari()` |
+| Interruptores y conmutadores (hojas `int:` con `light`) y puntos de luz | `buildLlums()`, `llumToggle()`, `llumsSync()` (`js/llums.js`) |
 | Antenas | `buildAntennas()` |
 | Cotxes (Tesla Model 3, Corolla, RAV4, A4 Avant; colors per vèrtex, material `AM.carV`) | `CARS`, `carBody()`, `carClass()`, `carModel(x,y,z,dir,type,mat,o)` |
 

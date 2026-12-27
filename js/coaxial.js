@@ -88,7 +88,10 @@ function distEdifici(n){
   /* RTR: connectors dels cables que queden lliures i ordre (d'esquerra a dreta) de les sortides del PAU de RTV */
   const k4={M:'dat_'+Object.keys(slot).find(k=>slot[k]==='M'), F:n>2?'dat_d2':null, R:n===4?'dat_d4':null};
   const free={dat_cuina:-2.870}; if(k4.R) free[k4.R]=-2.919; free[k4.M]=-2.894; if(k4.F) free[k4.F]=-2.846;
-  const D={n, W, PPOS:P, front, side, rooms, slot, free}; D.CXR=cxTable(P,k4); D.rtv=D.CXR.filter(c=>/^rtv/.test(c.k)).sort((p,q)=>p.p===q.p?p.s-q.s:p.p==='N'?-1:1).map(c=>c.k);
+  /* portes interiors (vegeu innerDoor): cap toca mobles ni una altra porta. La cuina i la sala són passos oberts */
+  const doors=[['b1','del bany 1','z',-7.65,-0.95,-0.25,1],['b2','del bany 2','z',-6.9,0.36,1.06,1],['P','del dormitori 1','x',d,-7.8,-8.5,1],['M',`del dormitori ${n===2?2:3}`,'z',-8.6,0.7,1.4,0],
+    ...(n>2?[['F','del dormitori 2','x',d,-7.65,-6.95,1]]:[]), ...(n===4?[['R','del dormitori 4','x',b,-8.7,-9.4,-1],['saf','del safareig','z',-9.5,-1.25,-2.0,-1]]:[])];
+  const D={n, W, PPOS:P, front, side, rooms, slot, free, doors}; D.CXR=cxTable(P,k4); D.rtv=D.CXR.filter(c=>/^rtv/.test(c.k)).sort((p,q)=>p.p===q.p?p.s-q.s:p.p==='N'?-1:1).map(c=>c.k);
   return D;
 }
 /* taula de ramals (com CXR). Perquè cap tub en creui un altre:
@@ -110,7 +113,7 @@ function cxTable(P, k4){
 }
 /* distribució de l'habitatge u: {W: envans, PPOS: preses, CXR: ramals…} (les cases en tenen una de sola, js/cases.js) */
 const DIST={};
-function distOf(u){ const n=MODEL==='edifici'?u.nd:0; return DIST[n] ||= n ? distEdifici(n) : {n:2, W:ENVANS.W, PPOS, CXR, free:FREEEND, rtv:['rtv_cuina','rtv_sala','rtv_d2','rtv_d1']}; }
+function distOf(u){ const n=MODEL==='edifici'?u.nd:0; return DIST[n] ||= n ? distEdifici(n) : {n:2, W:ENVANS.W, doors:ENVANS.doors, PPOS, CXR, free:FREEEND, rtv:['rtv_cuina','rtv_sala','rtv_d2','rtv_d1']}; }
 
 /* volums massissos on pot anar un tub: mitgera, extradossat i envans amb llindes */
 function cxSolids(W){

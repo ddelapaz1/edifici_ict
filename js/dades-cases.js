@@ -263,6 +263,7 @@ SIMPLIFICATIONS.splice(0, SIMPLIFICATIONS.length,
  'El tall transversal del terreny és una representació: deixa veure el soterrani, el punt d\'entrada general i la canalització principal. Es pot treure a «Què es veu» → Opcions.',
  'Les corbes dels cables són arcs amb el radi mínim de curvatura de cada tipus (RG-6 33 mm, fibra d\'escomesa 18 mm, fibra de distribució 80 mm, mànega de 25 parells 108 mm). Dins dels registres, alguns radis es redueixen lleugerament per manca d\'espai.',
  'No es representa la xarxa coaxial de TBA (no hi ha operador de cable): els tubs de TBA de la canalització principal i de la secundària queden buits.',
+ 'Enllumenat dels habitatges: els punts de llum, interruptors i commutadors són decoratius (no formen part de la ICT) i no se\'n dibuixa la instal·lació elèctrica. De nit, amb la façana tancada, només hi ha algunes estances enceses fins que se\'n toca el mecanisme.',
  'Les façanes, els jardins, el carrer, els cotxes i l\'aparcament són orientatius; no són un projecte d\'arquitectura.',
  'RITU: els equips de la capçalera i els connectors són a escala real (mides dels catàlegs del fabricant). Els equips són exemples comercials documentats (Televes), no una recomanació.'
 );

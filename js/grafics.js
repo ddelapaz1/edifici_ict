@@ -25,20 +25,19 @@ const gfxT=()=>GFX_TIERS[S.lowq?'baixa':GFX.tier];
 /* uniformes compartits per tots els materials (mateix objecte: n'hi ha prou de canviar-ne el valor) */
 const GU={
   uSunDir:{value:GFX.sunDir}, uHaze:{value:new THREE.Color()}, uHazeSun:{value:new THREE.Color()}, uFogD:{value:0.0022},
-  uHead:{value:0.4}, uAmb:{value:new THREE.Vector2(1,1)}, uLamp:{value:0.15}, uLampAll:{value:1}, uStreet:{value:0}, uTime:{value:0}
+  uHead:{value:0.4}, uAmb:{value:new THREE.Vector2(1,1)}, uLamp:{value:0.15}, uLampAll:{value:1}, uLampU:{value:new THREE.Vector2(0.45,0.1)}, uRooms:{value:LLUMS.mask}, uStreet:{value:0}, uTime:{value:0}
 };
 
 /* ---------- il·luminació afegida als materials de Three.js ----------
    Els blocs (ShaderChunk) s'editen un sol cop; només tenen efecte als materials que passen per gfxPatch() (GFX_ON). */
-const GFX_ROOMS = MODEL==='cases' ? `
+const GFX_ROOMS = llumsGLSL() + (MODEL==='cases' ? `
   /* cases: planta baixa (4 cases de 10 m), golfes i aparcament */
   float gfxRoom(vec3 p, out vec3 c, out float id){
     c=p; id=0.0;
     if(p.y<-0.15 && p.y>-3.05 && p.x>-20.0 && p.x<26.5 && p.z>-17.3 && p.z<0.0){ c=vec3((floor((p.x+19.5)/5.0)+0.5)*5.0-19.5,-0.5,p.z>-5.4?-2.6:p.z>-11.0?-8.2:-13.7); id=-1.0; return 1.0; }
     if(p.y<-0.1 || p.y>2.8 || abs(p.x)>19.75 || p.z>-0.2 || p.z<-7.25) return 0.0;
-    float h=floor(p.x/10.0), lx=p.x-h*10.0; if(mod(h,2.0)<0.5) lx=10.0-lx;
-    float fr=step(-3.5,p.z), a = fr>0.5 ? (lx<2.8 ? 1.5 : lx<6.6 ? 4.7 : 8.2) : (lx<3.2 ? 1.7 : lx<7.95 ? 5.6 : 8.8);
-    c=vec3(mod(h,2.0)<0.5?h*10.0+10.0-a:h*10.0+a, 2.55, fr>0.5?-1.85:-5.35); id=h*7.0+a+c.z; return 1.0;
+    float h=floor(p.x/10.0), ev=mod(h,2.0)<0.5?1.0:0.0, lx=p.x-h*10.0; if(ev>0.5) lx=10.0-lx;   // disposició A: x = z − 2, z = lx − 5
+    vec2 r; float k=gfxHab(vec2(p.z-2.0,lx-5.0),0.0,r); c=vec3(h*10.0+(ev>0.5?5.0-r.y:5.0+r.y),2.55,r.x+2.0); id=100.0+16.0*(h+2.0)+k; return 1.0;
   }
   vec3 gfxPost(vec3 p){ return vec3(clamp(floor((p.x+18.0)/13.0+0.5),0.0,3.0)*13.0-18.0, 4.30, 5.4); }` : `
   /* edifici: estances de cada habitatge (en coordenades de l'habitatge A reflectides), nucli, planta baixa i aparcament */
@@ -52,20 +51,15 @@ const GFX_ROOMS = MODEL==='cases' ? `
       c=vec3(p.x<5.7?1.8:8.5, 2.6, p.x>5.7&&p.z>-2.5?1.6:floor(p.z/4.5)*4.5+2.25); id=p.x>5.7&&p.z>-2.5?3.0:-2.0; return 1.0; }
     if(ax<2.1){ if(p.z<-8.0) return 0.0; c=vec3(0.0,y+2.65,p.z<-1.0?-4.0:2.2); id=-2.0; return 1.0; }
     float s=sign(p.x), q=p.z<-5.0?1.0:0.0, z=q>0.5?-10.0-p.z:p.z; vec2 r;
-    /* estances de les tres plantes tipus (js/coaxial.js, distEdifici); n: dormitoris de la porta */
+    /* estances de les tres plantes tipus (js/llums.js); n: dormitoris de la porta */
     float n = q<0.5 ? (s<0.0?${CONF.dorm[0]}.0:${CONF.dorm[1]}.0) : (s>0.0?${CONF.dorm[2]}.0:${CONF.dorm[3]}.0);
-    if(ax<5.2) r = z<-1.1 ? vec2(3.7,-3.0) : vec2(3.8,1.9);
-    else if(z<-2.15) r = n>3.5 ? (ax<8.6?vec2(6.9,-3.4):vec2(9.9,-3.4)) : vec2(8.0,-3.4);
-    else if(z>1.6) r = ax<7.75 ? vec2(6.4,3.2) : vec2(9.5,3.2);
-    else if(ax>8.6) r = n>3.5 ? (z<-1.1?(ax>9.5?vec2(10.4,-1.6):vec2(7.6,-1.6)):vec2(9.9,0.2)) : vec2(9.9,-0.3);
-    else if(z<-1.1 || ax>7.65) r = vec2(7.9,-1.3);
-    else r = z<0.25 ? vec2(6.4,-0.4) : ax<6.9 ? vec2(6.0,0.9) : vec2(7.9,-1.3);
-    c=vec3(s*r.x, y+2.55, q>0.5?-10.0-r.y:r.y); id=r.x*3.1+r.y*7.7+f*13.0+s*5.0+q*29.0; return 1.0;
+    float k=gfxHab(vec2(-ax,z),n,r), i=q<0.5?(s<0.0?0.0:1.0):(s>0.0?2.0:3.0);
+    c=vec3(-s*r.x, y+2.55, q>0.5?-10.0-r.y:r.y); id=100.0+16.0*((f-1.0)*4.0+i)+k; return 1.0;
   }
-  vec3 gfxPost(vec3 p){ return vec3(floor((p.x+7.0)/14.0+0.5)*14.0-7.0, 5.30, 8.9); }`;
+  vec3 gfxPost(vec3 p){ return vec3(floor((p.x+7.0)/14.0+0.5)*14.0-7.0, 5.30, 8.9); }`);
 const GFX_PARS=`
 #define GFX_ON
-uniform vec3 uSunDir, uHaze, uHazeSun; uniform float uFogD, uHead, uLamp, uLampAll, uStreet; uniform vec2 uAmb;
+uniform vec3 uSunDir, uHaze, uHazeSun; uniform float uFogD, uHead, uLamp, uLampAll, uStreet; uniform vec2 uAmb, uLampU;
 float gfxHash(float n){ return fract(sin(n*12.9898)*43758.5453); }
 float gfxN(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.0-2.0*f); float n=i.x+i.y*57.0;
   return mix(mix(gfxHash(n),gfxHash(n+1.0),f.x),mix(gfxHash(n+57.0),gfxHash(n+58.0),f.x),f.y); }
@@ -99,7 +93,7 @@ ${orig}
     vec3 gN=inverseTransformDirection( geometryNormal, viewMatrix ), gP=cameraPosition-vViewPosition*mat3(viewMatrix), gC; float gId;
     float gIn=gfxRoom(gP+gN*0.09,gC,gId); gfxAmb=mix(uAmb.x,uAmb.y,gIn);
     vec3 gL=gC-gP; float gD=dot(gL,gL), gOn=0.0; vec3 gCol=vec3(1.0,0.80,0.56);
-    if(gIn>0.5){ gOn=uLamp*max(uLampAll, gId<0.0?1.0:step(0.42,gfxHash(gId)))*9.0/(gD+1.2); if(gId==-1.0) gCol=vec3(0.86,0.94,1.0); }
+    if(gIn>0.5){ gOn=(gId>99.5?mix(uLampU.y,uLampU.x,gfxLit(gId)):uLamp*max(uLampAll, gId<0.0?1.0:step(0.42,gfxHash(gId))))*9.0/(gD+1.2); if(gId==-1.0) gCol=vec3(0.86,0.94,1.0); }
     else if(uStreet>0.0 && gP.y<4.6){ gL=gfxPost(gP)-gP; gD=dot(gL,gL); gOn=uStreet*34.0/(gD+2.0)*smoothstep(0.15,0.75,gL.y/sqrt(gD)); gCol=vec3(1.0,0.72,0.42); }
     if(gOn>0.002){ directLight.direction=normalize((viewMatrix*vec4(gL,0.0)).xyz); directLight.color=gCol*gOn; directLight.visible=true;
       RE_Direct( directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight ); }
@@ -142,6 +136,11 @@ function gfxPatch(sh){
   sh.fragmentShader=sh.fragmentShader.replace('#include <common>','#include <common>\n'+(lit?'#define GFX_LIT\n':'')+GFX_PARS);
   if(!lit) return;
   sh.fragmentShader=sh.fragmentShader.replace('#include <normal_fragment_begin>','#include <normal_fragment_begin>\n#ifdef GFX_LEAF\n normal=normalize(vNormal);\n#endif');
+  /* difusor dels punts de llum dels habitatges: brilla quan l'estança és encesa (js/llums.js) */
+  sh.fragmentShader=sh.fragmentShader.replace('#include <emissivemap_fragment>',`#include <emissivemap_fragment>
+  #ifdef GFX_BULB
+  { vec3 bC; float bI; if(gfxRoom(cameraPosition-vViewPosition*mat3(viewMatrix),bC,bI)>0.5 && bI>99.5) totalEmissiveRadiance+=vec3(1.0,0.84,0.62)*1.9*gfxLit(bI); }
+  #endif`);
   /* variació de to a gran escala (trenca la repetició de les textures) i vidre amb reflexos opacs */
   sh.fragmentShader=sh.fragmentShader.replace('#include <map_fragment>',`#include <map_fragment>
   #ifdef GFX_MACRO
@@ -293,6 +292,7 @@ function gfxMode(){
   u.uStudio.value=gfxStudioBg()?1:0;
   if(GFX.studio!==studio){ gfxHour(); return; }
   GU.uLamp.value = studio ? 0 : 0.10+0.62*n+(closed?0.10:0); GU.uLampAll.value = closed&&n>0.3 ? 0 : 1;
+  GU.uLampU.value.set(studio?0:0.42+0.34*n, studio?0:0.10*(1-n)+0.006); llumsSync();          // estances dels habitatges: enceses, apagades
   GU.uStreet.value = studio ? 0 : n; GU.uAmb.value.set(studio?0.85:1, studio?0.85:closed?0.45:0.92); GU.uFogD.value = studio ? 0 : 0.0013;
   if(typeof entornMode==='function') entornMode(studio,n);
 }

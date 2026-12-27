@@ -100,7 +100,7 @@ const SHOPS={
     for(const z of [0.7,2.2,3.7]){ d(x1-0.04,x1-0.015,0.85,2.05,z-0.4,z+0.4,AM.frame); d(x1-0.046,x1-0.04,0.88,2.02,z-0.37,z+0.37,M.mirall); b(x1-0.36,x1-0.01,0.76,0.82,z-0.5,z+0.5,AM.shelf); for(let i=0;i<4;i++) c(x1-0.14,z-0.33+i*0.1,0.027,0.82,1.0,amp[i],0.9,10); seat(x1-1.05,z,-1); }
     for(const x of [x0+2.0,x0+3.1]){ b(x-0.3,x+0.3,0.5,0.95,zw+0.08,zw+0.5,M.blanc); c(x,zw+0.42,0.2,0.92,0.955,AM.tile,1,20); d(x-0.012,x+0.012,0.95,1.12,zw+0.12,zw+0.145,AM.liftDoor); b(x-0.28,x+0.28,0.36,0.48,zw+0.55,zw+1.25,M.negre); b(x-0.25,x+0.25,0,0.36,zw+0.65,zw+1.15,AM.frame); }   // rentacaps
     counter(x0+0.15,x0+0.7,0.6,1.9,M.lila,AM.furn); till(x0+0.42,1.5);
-    b(x0+0.05,x0+0.8,0.12,0.42,2.4,4.0,AM.furn2); d(x0+0.05,x0+0.22,0.42,0.85,2.4,4.0,AM.furn2b); d(x0+0.05,x0+0.8,0.42,0.58,2.38,2.5,AM.furn2b); d(x0+0.05,x0+0.8,0.42,0.58,3.9,4.02,AM.furn2b);   // sofà d'espera
+    b(x0+0.05,x0+0.8,0.12,0.42,2.1,3.7,AM.furn2); d(x0+0.05,x0+0.22,0.42,0.85,2.1,3.7,AM.furn2b); d(x0+0.05,x0+0.8,0.42,0.58,2.08,2.2,AM.furn2b); d(x0+0.05,x0+0.8,0.42,0.58,3.6,3.72,AM.furn2b);   // sofà d'espera, fora de l'escombrada de la porta
     shelf(x0+3.7,x1-0.1,zw+0.06,zw+0.36,[0.5,0.95,1.4],AM.shelf,(x,y,z,i)=>c(x,z,0.035,y,y+0.2,amp[(i+Math.round(y*5))%4],0.8,10),0.13); plant(x0+2.2,z1-0.6,1.1);
     b(x0+0.2,x1-0.2,0,0.85,z0+0.05,z0+0.6,M.blanc);
   },
@@ -132,7 +132,8 @@ function buildOffice([x0,x1,z0,z1],o){
   counter(x1-2.3,x1-0.95,rz+2.95,rz+3.5,AM.furn); monitor(x1-1.9,0.98,rz+3.2,-1); office(x1-1.6,rz+2.5,-1);
   const arx=[M.blau,M.vermell,M.verd,M.negre,M.crema]; shelf(rx+0.3,x1-2.1,z0+0.04,z0+0.38,[0.1,0.5],AM.furn,(x,y,z,i)=>d(x-0.035,x+0.035,y,y+0.31,z-0.13,z+0.13,arx[(i+Math.round(y*4))%5]),0.085);
   W('z',[z0,z0+1.9],x1-1.95,x1-1.85,[[z0+0.6,z0+1.35,0,2.1,'door']]); W('x',[x1-1.95,x1],z0+1.85,z0+1.95,[]);   // lavabo
+  archDoor('pb:lavabo','porta del lavabo de les oficines',x1-1.9,0,z0+1.35,V(0,0,-1),0.75,2.1,V(-1,0,0),AM.door,{floor:0});
   c(x1-0.5,z0+0.5,0.17,0,0.4,M.blanc,1.15); b(x1-0.7,x1-0.3,0.4,0.8,z0+0.02,z0+0.2,M.blanc); b(x1-0.45,x1-0.02,0.75,0.85,z0+1.2,z0+1.7,M.blanc);
   counter(x1-0.65,x1-0.05,z0+2.1,z0+3.6,M.blanc); d(x1-0.45,x1-0.15,0.98,1.32,z0+2.3,z0+2.6,M.negre); b(x1-0.65,x1-0.05,0,1.7,z0+3.65,z0+4.25,AM.liftDoor);   // office: cafetera i nevera
-  plant(x0+0.45,z1-0.5); plant(rx+0.45,rz-0.35);
+  plant(x0+0.45,z1-0.5); plant(x1-0.35,rz+4.5);
 }

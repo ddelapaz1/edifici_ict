@@ -1426,6 +1426,7 @@ function setOpen(id,v){
 }
 /* obre o tanca una fulla concreta (porta, tapa, porta d'armari) */
 function toggleLeaf(l, v){
+  if(l.light) return llumToggle(l);
   const nv = v===undefined ? !leafOpen(l) : v;
   S.leaf.set(l.key,nv);
   if(l.pair){ S.leaf.set(l.pair,nv); }
@@ -1891,7 +1892,7 @@ function onPointerUp(ev){
 /* clic simple: selecciona; amb la navegació interactiva, també centra i apropa */
 function singleAction(x,y){
   const id=pickAt(x,y), lh=leafAt(x,y);
-  if(lh && lh.leaf && lh.leaf.arch && (!id || lh.dist < pickAt.dist-0.05)){ showLeafChip(lh.leaf); return; }
+  if(lh && lh.leaf && lh.leaf.arch && (!id || lh.dist < pickAt.dist-0.05)){ if(lh.leaf.light) toggleLeaf(lh.leaf); showLeafChip(lh.leaf); return; }   // els mecanismes de llum responen a un sol clic
   hideLeafChip();
   if(clickDesel(id)) select(null);
   else if(id){ if(NAV.on && !Q.active) navTo(id); else select(id); }
@@ -1911,7 +1912,7 @@ function doubleAction(x,y){
 let LEAFCHIP=null;
 function showLeafChip(l){
   LEAFCHIP=l; const c=$('#leafChip'); c.classList.remove('hidden');
-  c.innerHTML=`<span>${esc(leafName(l))}</span><button id="leafTog" class="on">${leafOpen(l)?'Tancar':'Obrir'}</button><button id="leafX" aria-label="Amaga">×</button>`;
+  c.innerHTML=`<span>${esc(leafName(l))}</span><button id="leafTog" class="on">${l.light ? (llumOn(l.light)?'Apagar':'Encendre') : leafOpen(l)?'Tancar':'Obrir'}</button><button id="leafX" aria-label="Amaga">×</button>`;
   $('#leafTog').onclick=()=>{ toggleLeaf(l); showLeafChip(l); };
   $('#leafX').onclick=hideLeafChip;
 }
@@ -2165,7 +2166,7 @@ function renderLegend(){
 }
 function resetView(){ const v=VIEWS.start(); flyTo(v.p,v.t); }
 function resetAll(){
-  Q.active=false; NAV.stack=[]; pendingView=null; hideLeafChip(); setLiftFloor(0);
+  LLUMS.on.clear(); Q.active=false; NAV.stack=[]; pendingView=null; hideLeafChip(); setLiftFloor(0);
   const {reduced,lowq}=S; S=S0(); S.reduced=reduced; S.lowq=lowq; if(sceneReady && CAPBUILT!==S.cap){ clearScope(); withRoot(RITS_ROOT,()=>buildCapVariant(S.cap)); } if(RG.spot) RG.spot.intensity=0;
   applyQuality(); gfxHour(); setSignal(false);
   setLearn('free'); syncControls(); applyVisibility(); select(null); resetView(); setPanel('eye',false); setPanel('views',false);
@@ -2535,8 +2536,19 @@ function occClosed(c){
   for(const m of c.own) if(m.visible && m.material.transparent && m.material.opacity<1) return false;
   return true;
 }
+/* Portes, armaris i mecanismes tancats dels habitatges: es dibuixen fusionats (una malla per habitatge, tipus i material).
+   Quan se n'obre algun, el seu grup torna a les fulles soltes. No compten per a la selecció: només existeixen mentre es dibuixa. */
+const LEAFP=[];
+function leafProxies(){
+  scene.updateMatrixWorld(true); const gr=new Map();
+  for(const l of LEAVES){ const t=/^(arm|int|por|rpl):/.exec(l.key); if(!t) continue; const k=l.flags.unit+t[1]; if(!gr.has(k)) gr.set(k,{leaves:[],ms:[]}); const g=gr.get(k); g.leaves.push(l); l.piv.traverse(m=>{ if(m.isMesh) g.ms.push(m); }); }
+  for(const g of gr.values()){
+    const by=new Map(); for(const m of g.ms){ if(!by.has(m.material)) by.set(m.material,[]); const c=m.geometry.clone().applyMatrix4(m.matrixWorld); by.get(m.material).push(c.index?c.toNonIndexed():c); }
+    g.px=[...by].map(([mat,geos])=>{ const m=new THREE.Mesh(mergeGeos(geos),mat); m.receiveShadow=true; m.visible=false; scene.add(m); return m; }); LEAFP.push(g); }
+}
 const _sp=new THREE.Sphere();
 function cullBegin(){
+  for(const g of LEAFP) if(g.ms[0].visible && g.leaves.every(l=>l.cur<0.001)){ for(const m of g.ms){ m.visible=false; HID.push(m); } for(const m of g.px){ m.visible=true; m.castShadow=g.ms[0].castShadow; } }
   if(!OCC.cs) occBoxes(); occAssign();
   for(const c of OCC.cs) if(occClosed(c)) for(const m of c.items) if(m.visible){ m.visible=false; HID.push(m); }
   /* interior de les CTO amb la tapa tancada */
@@ -2552,7 +2564,7 @@ function cullBegin(){
     if(d>_sp.radius && _sp.radius*k<OCC.px*d){ m.visible=false; HID.push(m); }
   }
 }
-function cullEnd(){ for(const m of HID) m.visible=true; HID.length=0; }
+function cullEnd(){ for(const g of LEAFP) for(const m of g.px) m.visible=false; for(const m of HID) m.visible=true; HID.length=0; }
 /* Només es demana un fotograma quan cal actualitzar l'escena o comprovar el cursor. */
 let dirty=true, frameRequest=0, lastFrame=0;
 const _pm=new THREE.Matrix4(), _vm=new THREE.Matrix4();
@@ -2681,7 +2693,7 @@ function archMats(){
   AM.wall=F(0xEDE8DF,'plaster'); AM.wallIn=L(0xF6F3EE); AM.facade=F(0xE7DCCB,'plaster'); AM.facade2=F(0xC98F6B,'plaster'); AM.slab=F(0xD9D5CE,'concrete'); AM.roof=F(0xC9C4BB,'concrete');
   AM.edge=F(0xB9B2A6,'concrete'); AM.plinth=F(0xA8A39A,'concrete');
   AM.glass=archGlass(0x6E8C9C,0.26); AM.glassRail=archGlass(0x9CC0CC,0.20);
-  AM.ghost=L(0xF6F3EE,{transparent:true, opacity:0.16, depthWrite:false});   // part alta dels envans
+  AM.ghost=L(0xF6F3EE,{transparent:true, opacity:0.27, depthWrite:false});   // part alta dels envans
   AM.frame=K(0x3F444A,0.45,0.55); AM.rail=K(0x5B6168,0.38,0.8); AM.stair=L(0xCFCAC2); AM.stairEdge=L(0xB2ABA0); AM.furn=F(0xCBB391,'wood'); AM.furn2=F(0x8FA9C0,'fabric'); AM.furn2b=F(0xB4C7D7,'fabric'); AM.furn3=L(0x6C8C5B,{roughness:0.9});
   AM.hedge=F(0x5F8A4A,'hedge');
   AM.ground=F(0xB2C59C,'grass'); AM.side=F(0xCFCCC6,'pavers'); AM.street=F(0x8E9196,'asphalt'); AM.soil=F(0x8B6B4A,'asphalt'); AM.found=F(0xB8B2A8,'concrete');
@@ -3025,7 +3037,7 @@ function buildArchitecture(){
   buildGround(); buildBasement(); buildGroundFloor();
   for(const f of FLOORS){ buildResidentialFloor(f); for(const s of TERR) buildTerrace(f,s); }
   buildRoof(); buildCore();
-  for(const u of UNITS){ buildUnitShell(u); buildPartitions(u); buildFurniture(u); }
+  for(const u of UNITS){ buildUnitShell(u); buildPartitions(u); buildFurniture(u); buildLlums(u); }
   flushArch();
 }
 
@@ -3082,13 +3094,15 @@ function buildBasement(){
   // sostre sota el jardí (en planta aïllada no es mostra)
   // trasters de la part davantera i vestíbul d'independència
   WB(B.x0,-2.2,y,y+H,-2.2,-2,AM.wall,ow); WB(2.2,xi,y,y+H,-2.2,-2,AM.wall,ow);
-  WB(-2.2,-2,y,y+H,-2.2,4.75,AM.wall,ow); WB(2,2.2,y,y+H,-2.2,4.75,AM.wall,ow);
+  for(const s of [-1,1]) wallOps(WB,'z',-2.2,4.75,Math.min(s*2,s*2.2),Math.max(s*2,s*2.2),y,y+H,[[-1.95,-0.95,0,2.1,'door']],AM.wall,ow);
   wallOps(WB,'x',-2,2,-2.12,-1.98,y,y+H,[[-1.25,-0.25,0,2.1,'door']],AM.wall,ow);
   archDoor('sot:vest','porta del vestíbul d\'independència (resistent al foc)',-1.25,y,-2.05,V(1,0,0),1.0,2.1,V(0,0,1),AM.doorM,o);
-  for(const x of [-8.3,-5.2,5.2,8.3]) WB(x-0.05,x+0.05,y,y+H,-2,4.75,AM.wall,ow);   // separació de trasters
-  for(const [x0,x1] of [[B.x0,-8.3],[-8.3,-5.2],[-5.2,-2.2],[2.2,5.2],[5.2,8.3],[8.3,xi]]) aBoxB(x0+0.4,x0+1.3,y,y+2.1,-2.25,-2.15,AM.doorM,ow);
+  /* passadís d'1,1 m des del vestíbul i trasters amb la porta cap al passadís (des de l'aparcament les taparien els cotxes) */
+  for(const x of [-8.3,-5.2,5.2,8.3]) WB(x-0.05,x+0.05,y,y+H,-0.8,4.75,AM.wall,ow);
+  [[B.x0,-8.3],[-8.3,-5.2],[-5.2,-2.2],[2.2,5.2],[5.2,8.3],[8.3,xi]].forEach(([x0,x1],i)=>{ const a=x0+0.6; wallOps(WB,'x',x0,x1,-0.9,-0.8,y,y+H,[[a,a+0.9,0,2.1,'door']],AM.wall,ow);
+    archDoor(`tra:${i+1}`,`porta del traster ${i+1}`,a,y,-0.85,V(1,0,0),0.9,2.1,V(0,0,1),AM.doorM,o); });
   // places: 4+4 als costats i 10 al fons
-  const L=(x0,x1,z0,z1)=>aBoxB(x0,x1,y,y+0.012,z0,z1,AM.line,ow);
+  const L=(x0,x1,z0,z1)=>{ if(z0<-2.2) aBoxB(x0,x1,y,y+0.012,z0,Math.min(z1,-2.2),AM.line,ow); };   // sense passar de la paret dels trasters
   const P=[];
   for(const [x0,x1] of [[B.x0,-6.25],[6.25,xi]]) for(let i=0;i<4;i++){ const z0=-12+i*2.5; P.push({x0,x1,z0,z1:z0+2.5,ax:'x'}); }
   for(let i=0;i<10;i++){ const x0=B.x0+0.6+i*2.5; P.push({x0,x1:x0+2.5,z0:-22,z1:-17,ax:'z'}); }
@@ -3301,10 +3315,10 @@ function buildUnitShell(u){
   B(-7.8,-2.4,y-0.2,y,5,6.3,AM.slab,o); B(-7.8,-2.4,y-0.22,y-0.18,6.26,6.34,AM.edge,o);
   B(-7.8,-2.4,y,y+1.0,6.24,6.28,AM.glassRail,o); B(-7.8,-2.4,y+1.0,y+1.05,6.22,6.3,AM.rail,o);
   for(const x of [-7.8,-2.44]){ B(x,x+0.04,y,y+1.0,5,6.28,AM.glassRail,o); B(x,x+0.04,y+1.0,y+1.05,5,6.3,AM.rail,o); }
-  // portes (fulles practicables)
+  // portes (fulles practicables). La del balcó té la frontissa a la dreta: oberta, no toca la taula de la sala
   const X=x=>mx(u,x), Z=z=>mz(u,z), xs=XS(u), sz=SZ(u);
   archDoor(`ent:${u.id}`,`porta d'entrada del ${u.name}`,X(-2.1),y,Z(-3.4),V(0,0,sz),0.9,2.1,V(-xs,0,0),AM.door,o);
-  archDoor(`bal:${u.id}`,`porta del balcó del ${u.name}`,X(-4.4),y,Z(4.87),V(xs,0,0),1.1,2.15,V(0,0,-sz),null,o,{glass:true});
+  archDoor(`bal:${u.id}`,`porta del balcó del ${u.name}`,X(-3.3),y,Z(4.87),V(-xs,0,0),1.1,2.15,V(0,0,-sz),null,o,{glass:true});
   // rètol de la porta al distribuïdor
   textPlane([u.name],0.36,0.16,V(X(-1.985),y+1.65,Z(-2.25)),V(xs,0,0),{bg:'#FFFFFF',fg:'#1F3A5F',border:'#1F3A5F',px:256,flags:o});
 }
@@ -3431,6 +3445,38 @@ function buildPartitions(u){
     wallOps(B,'x',x0,x1,z1-tx,z1,y,y+c,[conf],AM.wallIn,e);
     wallOps(B,'x',x0,x1,z1-tx,z1,y+c,y+ENVANS.H,[[a,b,h0-c,h1-c]],AM.ghost,eg); }
   B(-2.2,-2.0,y,y+0.012,-3.4,-2.5,AM.edge,o);                          // llindar
+  for(const d of distOf(u).doors) innerDoor(u,d,o);
+}
+/* porta interior [clau, nom, eix de l'envà, centre m, frontissa h, extrem e, sentit d'obertura] amb bastiment. Eix 'z': envà al llarg de z.
+   Sentit 0: corredissa encastada, que s'amaga dins de l'envà pel costat de la frontissa (on una fulla batent tocaria el llit) */
+function innerDoor(u,[k,name,ax,m,h,e,dir],o){
+  const y=yb(u.f), B=UWB(u), a=Math.min(h,e), b=Math.max(h,e), J=0.03, H=ENVANS.door, s=Math.sign(e-h), w=b-a-2*J;
+  const J3=(p,q,y0,y1)=>UG(u,new THREE.BoxGeometry(1,1,1),...(ax==='x'?[p,q,y+y0,y+y1,m-0.056,m+0.056]:[m-0.056,m+0.056,y+y0,y+y1,p,q]),AM.door,o);
+  J3(a,a+J,0,H); J3(b-J,b,0,H); J3(a,b,H-J,H);
+  const P=(t,n)=>ax==='x'?UXZ(u,t,m+n):UXZ(u,m+n,t), key=`por:${u.id}:${k}`, label=`porta ${name} ${u.del||'del '+u.name}`;
+  const p0=P(h+s*J,dir*0.028), al=P(h+s*J+s,dir*0.028).sub(p0);
+  if(dir){ const sw=P(h+s*J,dir*1.028).sub(p0), l=archDoor(key,label,p0.x,y+0.008,p0.z,al,w,H-J-0.012,sw,AM.door,o,{t:0.038}); l.open*=0.89; return; }
+  const g=new THREE.Group(), piv=new THREE.Group(); g.position.set(p0.x,y+0.008,p0.z); g.rotation.y=Math.atan2(-al.z,al.x); g.add(piv); scene.add(g);
+  const mk=(bx,mt)=>{ const me=new THREE.Mesh(mergeGeos(bx.map(q=>{ const c=new THREE.BoxGeometry(q[1]-q[0],q[3]-q[2],q[5]-q[4]); c.translate((q[0]+q[1])/2,(q[2]+q[3])/2,(q[4]+q[5])/2); return c.toNonIndexed(); })),mt); piv.add(me); ud(me,Object.assign({kind:'arch',archLeaf:true},o)); G.arch.push(me); };
+  mk([[0,w,0,H-J-0.012,-0.018,0.018]],AM.door); mk([-1,1].map(q=>[w-0.075,w-0.05,0.92,1.10,Math.min(q*0.018,q*0.021),Math.max(q*0.018,q*0.021)]),AM.frame);   // ungleres a ran de fulla
+  regLeaf({key,label,piv,kind:'slide',base:0,open:-(w-0.06),arch:true,flags:o});
+}
+/* armari buit de portes batents. (xc, zf): centre del front; [dx, dz]: cap on mira; W, D: amplada i fondària; de y0 a y1; n: portes (parell);
+   o2: {id, name, m: material, hy: alçada del tirador, hor: tirador horitzontal, inside(put, box, cyl): contingut} */
+function armari(u,xc,zf,[dx,dz],W,D,y0,y1,n,o,o2){
+  const y=yb(u.f), p=UXZ(u,xc,zf), v=UXZ(u,xc+dx,zf+dz).sub(p), yaw=Math.atan2(v.x,v.z), M=new THREE.Matrix4().makeRotationY(yaw).setPosition(p.x,y,p.z), T=0.018, c=W/2, m=o2.m, H=y1-y0, w=W/n;
+  const box=(a,b,c0,d,e,f)=>{ const g=new THREE.BoxGeometry(b-a,d-c0,f-e); g.translate((a+b)/2,(c0+d)/2,(e+f)/2); return g; }, put=(g,mt)=>{ g.applyMatrix4(M); aGeo(g,mt,o); };
+  const cyl=(r0,r1,x,ya,yc,z,seg=12)=>{ const g=new THREE.CylinderGeometry(r1,r0,yc-ya,seg); g.translate(x,(ya+yc)/2,z); return g; };
+  put(box(-c,c,y0,y1,-D,-D+0.012),m); put(box(-c,c,y0,y0+T,-D+0.012,-0.002),m); put(box(-c,c,y1-T,y1,-D+0.012,-0.002),m);
+  for(let i=0;i<=n;i+=2){ const x=Math.min(c-T/2,Math.max(-c+T/2,-c+i*w)); put(box(x-T/2,x+T/2,y0+T,y1-T,-D+0.012,-0.002),m); }     // costats i separacions
+  for(let i=0;i<n;i+=2) o2.inside?.(put,box,cyl,-c+i*w+T,-c+(i+2)*w-T,D,i/2);
+  for(let i=0;i<n;i++){
+    const L=i%2===0, hx=-c+(L?i:i+1)*w, s=L?1:-1, piv=new THREE.Group(), q=V(hx,0,T).applyMatrix4(M); piv.position.set(q.x,y+y0,q.z); piv.rotation.y=yaw; scene.add(piv);
+    const mk=(g,mt)=>{ if(mt.bumpMap) surfaceUV(g); const me=new THREE.Mesh(g,mt); piv.add(me); ud(me,Object.assign({kind:'arch',archLeaf:true},o)); G.arch.push(me); }, X=(a,b,...r)=>box(Math.min(s*a,s*b),Math.max(s*a,s*b),...r);
+    mk(X(0.0015,w-0.0015,0.002,H-0.002,-T,0),m);                                                  // l'eix és a la cara de fora: oberta, no surt del costat del moble
+    mk(o2.hor ? X(w/2-0.07,w/2+0.07,o2.hy-y0,o2.hy-y0+0.014,0,0.018) : X(w-0.045,w-0.031,o2.hy-y0-0.13,o2.hy-y0+0.13,0,0.02),AM.liftDoor);
+    regLeaf({key:`arm:${u.id}:${o2.id}:${i}`, label:`${o2.name} ${u.del||'del '+u.name}`, piv, kind:'rot', base:yaw, open:-s*1.5, arch:true, flags:o, pair:`arm:${u.id}:${o2.id}:${i^1}`});
+  }
 }
 /* mobiliari (disposició A). Peces bisellades i arrodonides fusionades per material (cua d'arquitectura): no afegeixen malles.
    El 2n A en té més (menjador, armaris, planta, balcó). */
@@ -3516,11 +3562,16 @@ function buildFurniture(u){
     RB(-7.4,-6.5,0,0.015,3.45,4.0,AM.furn3,0.02,0.005);                                                          // catifa
   };
   /* armari de dues portes: front a z1 (face 'z', al llarg de x), a x1 (face 'x', al llarg de z) o a x0 (face '-x'); s: sentit del front en z */
+  let nArm=0;
+  const roba=(put,box,cyl,a,b,D,i)=>{                                                       // barra amb roba penjada, prestatge i calaixos
+    const col=[AM.furn2,AM.furn3,AM.car2,AM.furn2b,AM.frame,AM.tile,AM.car1], n=Math.floor((b-a-0.06)/0.075);
+    put(box(a,b,1.74,1.758,-D+0.012,-0.03),AM.shelf); put(box(a,b,1.66,1.68,-D/2-0.01,-D/2+0.01),AM.liftDoor);
+    for(let k=0;k<n;k++){ if((k*5+i*3)%7===6) continue; const x=a+0.05+k*0.075, h=0.62+0.13*((k*3+i)%4); put(box(x-0.018,x+0.018,1.63-h,1.63,-D/2-0.21,-D/2+0.20),col[(k*3+i*2)%7]); put(box(x-0.003,x+0.003,1.62,1.69,-D/2-0.004,-D/2+0.004),AM.liftDoor); }
+    put(box(a,b,0.06,0.46,-D+0.012,-0.05),AM.shelf); for(const y of [0.255,0.45]) put(box(a+0.01,b-0.01,y-0.004,y,-0.05,-0.047),AM.frame); for(const y of [0.16,0.355]) put(box((a+b)/2-0.06,(a+b)/2+0.06,y,y+0.012,-0.05,-0.034),AM.liftDoor);
+    put(box(a+0.05,a+0.05+(b-a)*0.45,1.758,1.94,-D+0.05,-0.10),AM.furn2b); put(box(b-0.05-(b-a)*0.32,b-0.05,1.758,1.90,-D+0.08,-0.14),AM.tile); };
   const wardrobe=(x0,x1,z0,z1,face,s=1)=>{
-    RB(x0,x1,0,2.1,z0,z1,AM.shelf,0.01,0.005);
-    if(face==='-x'){ const m=(z0+z1)/2; D(x0-0.004,x0+0.004,0.04,2.06,m-0.004,m+0.004,AM.frame); for(const d of [-0.06,0.06]) D(x0-0.022,x0,0.9,1.2,m+d-0.008,m+d+0.008,AM.liftDoor); }
-    else if(face==='z'){ const f=s>0?z1:z0, m=(x0+x1)/2; D(m-0.004,m+0.004,0.04,2.06,f-0.004,f+0.004,AM.frame); for(const d of [-0.06,0.06]) D(m+d-0.008,m+d+0.008,0.9,1.2,Math.min(f,f+s*0.022),Math.max(f,f+s*0.022),AM.liftDoor); }
-    else { const m=(z0+z1)/2; D(x1-0.004,x1+0.004,0.04,2.06,m-0.004,m+0.004,AM.frame); for(const d of [-0.06,0.06]) D(x1,x1+0.022,0.9,1.2,m+d-0.008,m+d+0.008,AM.liftDoor); }
+    const X=face!=='z', W=X?z1-z0:x1-x0, D=X?x1-x0:z1-z0, xf=face==='-x'?x0:face==='x'?x1:(x0+x1)/2, zf=X?(z0+z1)/2:s>0?z1:z0;
+    armari(u,xf+q,zf+qz,face==='-x'?[-1,0]:X?[1,0]:[0,s],W,D,0,2.1,2*Math.max(1,Math.round(W/0.9)),o,{id:'d'+(++nArm),name:"porta de l'armari",m:AM.shelf,hy:1.05,inside:roba});
   };
   // SALA: sofà de tres places (respatller cap a +z) davant de la TV, amb coixins arrodonits i potes còniques
   legs(-7.56,-6.04,1.04,1.96,0.11,AM.frame,0.034,1.35);
@@ -3564,9 +3615,16 @@ function buildFurniture(u){
   q=HAB.kx-HAB.db; qz=0;
   /* CUINA: taulell bisellat i tres mòduls que coincideixen amb les juntes: aigüera de dues portes (−7,7 a −6,45), forn amb la placa i la
      campana a sobre (−6,45 a −5,85) i rentaplats integrat (−5,85 a −5,25); després, la nevera */
-  F(-7.7,-5.25,0,0.1,-4.7,-4.22,AM.frame); D(-7.7,-5.85,0.1,0.86,-4.7,-4.17,AM.wallIn); RB(-7.72,-5.23,0.86,0.9,-4.72,-4.12,AM.stair,0.01,0.005);
-  for(const x of [-7.075,-6.45]) D(x-0.004,x+0.004,0.12,0.84,-4.172,-4.164,AM.frame);
-  for(const x of [-7.3875,-6.7625]) D(x-0.08,x+0.08,0.76,0.775,-4.17,-4.15,AM.liftDoor);  // tiradors
+  F(-7.7,-5.25,0,0.1,-4.7,-4.22,AM.frame); D(-6.45,-5.85,0.1,0.86,-4.7,-4.17,AM.wallIn); RB(-7.72,-5.23,0.86,0.9,-4.72,-4.12,AM.stair,0.01,0.005);
+  const vaixella=(y0,y1)=>(put,box,cyl,a,b,D)=>{                                            // prestatge amb plats, gots i bols
+    const ym=(y0+y1)/2, c=(a+b)/2; put(box(a,b,ym-0.008,ym+0.008,-D+0.012,-0.03),AM.wallIn);
+    for(let k=0;k<6;k++) put(cyl(0.075,0.115,a+0.16,y0+0.018+k*0.016,y0+0.032+k*0.016,-D/2,20),k%3===2?AM.furn2b:AM.wallIn);
+    for(let k=0;k<4;k++) for(const z of [-D/2-0.05,-D/2+0.05]) put(cyl(0.028,0.034,c+0.06+k*0.08,ym+0.008,ym+0.12,z),k%2?AM.tile:AM.furn2b);
+    for(let k=0;k<3;k++) put(cyl(0.045,0.075,a+0.13,ym+0.008+k*0.03,ym+0.06+k*0.03,-D/2,18),AM.facade2); for(let k=0;k<3;k++) put(cyl(0.035,0.035,c+0.08+k*0.10,y0+0.018,y0+0.16,-D/2),[AM.furn,AM.furn3,AM.car2][k]); };
+  D(-6.454,-6.446,0.12,0.84,-4.172,-4.164,AM.frame);
+  armari(u,-7.075+q,-4.17,[0,1],1.25,0.53,0.1,0.86,2,o,{id:'pica',name:"porta de l'armari de l'aigüera",m:AM.wallIn,hy:0.74,hor:true,inside:(put,box,cyl,a,b,D)=>{   // sifó, galleda i productes de neteja
+    const c=(a+b)/2; put(cyl(0.022,0.022,c,0.55,0.80,-0.27),AM.wallIn); put(cyl(0.045,0.045,c,0.45,0.56,-0.27),AM.wallIn); put(box(c-0.015,c+0.015,0.49,0.52,-D+0.02,-0.27),AM.wallIn);
+    put(box(a+0.05,a+0.37,0.118,0.50,-0.45,-0.10),AM.frame); for(let k=0;k<5;k++){ const x=c+0.16+k*0.085, h=0.20+0.05*(k*2%3), m=[AM.car1,AM.furn3,AM.car2,AM.wallIn,AM.awning][k]; put(cyl(0.034,0.030,x,0.118,0.118+h,-0.22-0.08*(k%2)),m); put(cyl(0.012,0.012,x,0.118+h,0.15+h,-0.22-0.08*(k%2)),AM.frame); } }});
   buildDishwasher(u,-5.55+q,-4.17,y2,o);
   /* forn integrat sota la placa de cocció */
   D(-6.446,-5.854,0.20,0.78,-4.172,-4.158,AM.frame); D(-6.40,-5.90,0.30,0.62,-4.16,-4.152,AM.car4);
@@ -3577,8 +3635,7 @@ function buildFurniture(u){
   RB(-6.45,-5.85,0.9,0.912,-4.65,-4.2,AM.frame,0.006,0.003);                              // placa de cocció
   for(const x of [-6.3,-6.0]) for(const z of [-4.3,-4.55]){ C(x-0.08,x+0.08,0.912,0.915,z-0.08,z+0.08,AM.car4,1,16); C(x-0.05,x+0.05,0.915,0.917,z-0.05,z+0.05,AM.frame,1,12); }
   RB(-6.5,-5.8,1.55,1.68,-4.7,-4.25,AM.liftDoor,0.01,0.005); F(-6.25,-6.05,1.68,2.78,-4.7,-4.52,AM.liftDoor);   // campana
-  RB(-7.7,-6.55,1.45,2.15,-4.7,-4.38,AM.wallIn,0.008,0.004); D(-7.129,-7.121,1.47,2.13,-4.382,-4.374,AM.frame);   // mobles alts
-  for(const x of [-7.185,-7.065]) D(x-0.006,x+0.006,1.5,1.62,-4.38,-4.36,AM.liftDoor);
+  armari(u,-7.125+q,-4.38,[0,1],1.15,0.32,1.45,2.15,2,o,{id:'alt',name:"porta de l'armari alt de la cuina",m:AM.wallIn,hy:1.49,hor:true,inside:vaixella(1.45,2.15)});   // mobles alts
   RB(-5.2,-4.55,1.81,1.85,-4.7,-4.15,AM.liftDoor,0.01,0.004);                             // nevera practicable (sostre)
   D(-5.2,-4.55,0,0.05,-4.7,-4.15,AM.liftDoor); D(-5.2,-4.55,0.05,1.81,-4.7,-4.65,AM.liftDoor);   // base i fons
   D(-5.2,-5.16,0.05,1.81,-4.65,-4.15,AM.liftDoor); D(-4.59,-4.55,0.05,1.81,-4.65,-4.15,AM.liftDoor);   // laterals
@@ -3636,15 +3693,16 @@ function buildFurniture(u){
   if(n>2){                                                                                  // dormitori del mig (F): llit individual sota la finestra, tauleta i armari
     bed(-6.26,-5.36,2.75,4.64,'z1'); nightstand(-6.74,-6.34,4.25,4.65,'-z'); lamp(-6.54,4.45,0.455);
     wardrobe(-7.69,-7.11,2.75,3.95,'x');
-    table(-4.62,-3.42,3.25,3.95,0.75,AM.furn,AM.frame); chair(-4.86,3.6,-1,0,AM.furn); chair(-3.18,3.6,1,0,AM.furn);   // taula a la sala
+    table(-5.12,-4.42,2.95,4.05,0.75,AM.furn,AM.frame); chair(-4.16,3.17,1,0,AM.furn); chair(-4.16,3.68,1,0,AM.furn); chair(-4.77,4.32,0,1,AM.furn);   // taula de la sala, a tocar de la paret: deixa lliure la porta del balcó
   } else {                                                                                  // menjador obert a la sala
-    table(-7.05,-5.45,2.75,3.6,0.76,AM.furn,AM.frame); for(const x of [-6.7,-5.8]){ chair(x,2.5,0,-1,AM.furn); chair(x,3.85,0,1,AM.furn); }
-    RB(-7.68,-7.28,0,0.85,2.2,4.0,AM.shelf,0.01,0.005); D(-7.28,-7.272,0.03,0.82,3.096,3.104,AM.frame);        // bufet
+    table(-6.55,-5.05,2.75,3.6,0.76,AM.furn,AM.frame); for(const x of [-6.2,-5.4]){ chair(x,2.5,0,-1,AM.furn); chair(x,3.85,0,1,AM.furn); }
+    armari(u,-7.30,3.1,[1,0],1.8,0.38,0,0.85,4,o,{id:'bufet',name:'porta del bufet',m:AM.shelf,hy:0.62,inside:vaixella(0,0.85)});        // bufet, a 75 cm de la taula
   }
   if(n===4){                                                                                // M i R individuals, i safareig al fons del passadís
     single(-11.19,0.62); nightstand(-11.19,-10.79,0.14,0.54,'+x'); lamp(-10.99,0.34,0.455); wardrobe(-9.24,-8.66,-1.02,0.35,'-x');
-    single(-11.19,-4.68); nightstand(-11.19,-10.79,-3.7,-3.3,'+x'); lamp(-10.99,-3.5,0.455); wardrobe(-9.24,-8.66,-4.68,-3.2,'-x');
-    q=0; washer(-10.85,-2.08); RB(-10.5,-9.95,0.86,0.9,-2.09,-1.65,AM.stair,0.01,0.005); D(-10.48,-9.97,0,0.86,-2.08,-1.68,AM.wallIn);
+    single(-11.19,-4.68); nightstand(-11.19,-10.79,-3.7,-3.3,'+x'); lamp(-10.99,-3.5,0.455); wardrobe(-9.24,-8.66,-3.70,-2.86,'-x');   // l'armari, entre el llit i la porta: les seves portes no toquen el llit
+    q=0; RB(-11.22,-10.62,0.01,0.85,-1.76,-1.16,AM.wallIn,0.012,0.006); D(-10.62,-10.612,0.72,0.728,-1.74,-1.18,AM.frame); D(-10.62,-10.61,0.25,0.59,-1.63,-1.29,AM.car4);   // rentadora al fons, de cara a la porta
+    RB(-11.2,-9.95,0.86,0.9,-2.09,-1.80,AM.stair,0.01,0.005); D(-11.18,-9.97,0,0.86,-2.08,-1.82,AM.wallIn);   // moble estret
   } else {
     bed(-11.19,-9.29,0.12,1.47,'x0'); nightstand(-11.19,-10.79,-0.38,0.02,'+x'); lamp(-10.99,-0.18,0.455); wardrobe(-9.24,-8.66,-1.95,-0.25,'-x');
     table(-10.55,-9.35,-3.8,-3.0,0.75,AM.furn,AM.frame); for(const x of [-10.2,-9.7]){ chair(x,-4.02,0,-1,AM.furn2); chair(x,-2.78,0,1,AM.furn2); }   // office de la cuina
@@ -4998,7 +5056,7 @@ async function init(){
   HUD.progress(0.85,'Construint el model…'); await new Promise(r=>setTimeout(r,60));   // deixa pintar abans de construir
   TEX.fo=makeTex('fo'); TEX.pt=makeTex('pt');
   scene.fog=FOG=new THREE.Fog(0xffffff,1,2);   // activa la boira aèria (els valors són a GU)
-  archMats(); buildArchitecture(); buildLandscape(); buildICT(); finalizeLids(); buildRefs();
+  archMats(); buildArchitecture(); buildLandscape(); buildICT(); finalizeLids(); leafProxies(); buildRefs();
   occBoxes(); occAssign();
   for(const m of G.arch) if(m.userData.cs===undefined) archShadow(m);   // portes i cabina
   sceneReady=true; controls.enabled=true; HUD.progress(1,'A punt'); HUD.ready(); applyQuality(); gfxHour();

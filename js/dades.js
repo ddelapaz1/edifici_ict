@@ -58,7 +58,7 @@ const CFG = {
   unitFloors:FLOORS,                            // plantes amb habitatges
   whole:'Edifici complet',                      // nom de la vista sencera
   rits:'RITS',                                  // nom del recinte de la capçalera
-  clamp:{x:[-20,20], y:[-4,22+3*(NF-4)], z:[-24,16]},    // límits del punt de mira de la càmera
+  clamp:{x:[-20,20], y:[-4,26+3*(NF-4)], z:[-24,16]},    // límits del punt de mira de la càmera
   sceneLabel:"Escena 3D de l'edifici",
   welcome:null, about:null,                     // HTML de benvinguda i «Sobre el model» (null: els de l'edifici)
   keepFacade:null, backOf:null, viewOf:null     // funcions opcionals per a ensureVisible(), frameEl() i bestView()
@@ -330,7 +330,7 @@ def({id:'capcalera', fam:'punt', layer:'equips', svc:'rtv', floor:ROOF, zone:'co
  nets:['cab_capt','cab_dab','cab_fm','xd_rtv'], links:['antena','antena_dab','antena_fm','rits']});
 def({id:'torre', support:true, fam:'punt', layer:'equips', svc:'rtv', floor:ROOF, zone:'comuna (coberta)',
  name:'Torre de gelosia triangular (suport d\'antenes)', sigla:'',
- what:'Torre d\'acer galvanitzat de secció triangular, amb tres muntants units per travessers horitzontals i diagonals, ancorada a la coberta amb una placa base i perns. Fa 6 m des del paviment de la coberta fins a la placa superior.',
+ what:'Torre d\'acer galvanitzat de secció triangular, amb tres muntants units per travessers horitzontals i diagonals, ancorada a la coberta amb una placa base i perns. Són dos trams de 3 m de 180 mm de costat (mides de la Torre 180 de Televes, ref. 3031 i 3032).',
  purpose:'Eleva les antenes per sobre dels obstacles de la coberta i sosté el màstil, la parabòlica i els cables.',
  where:'Coberta, al costat del RITS. Està arriostrada amb tres tirants a 120°.',
  connects:'Suporta el màstil (a la part superior), la parabòlica (en un lateral) i els quatre cables coaxials, subjectats amb brides a una de les cares.',
@@ -339,9 +339,9 @@ def({id:'torre', support:true, fam:'punt', layer:'equips', svc:'rtv', floor:ROOF
  links:['mastil','tirants','parabola','cab_capt','cab_dab','cab_fm','cab_sat']});
 def({id:'mastil', support:true, fam:'punt', layer:'equips', svc:'rtv', floor:ROOF, zone:'comuna (coberta)',
  name:'Màstil tubular de les antenes', sigla:'',
- what:'Tub d\'acer galvanitzat encaixat a la part alta de la torre i subjectat amb brides en U a dues plaques guia. Té un tap a l\'extrem superior.',
+ what:'Tub d\'acer galvanitzat de Ø45 mm encaixat a la part alta de la torre i subjectat amb brides en U a dues plaques guia. Té un tap a l\'extrem superior.',
  purpose:'Sosté les tres antenes terrestres separades verticalment, cadascuna amb la seva brida.',
- where:'Damunt de la torre, de 21 m a uns 25 m d\'alçada sobre el terra del carrer al model.',
+ where:'Damunt de la torre, dins del tram superior de la torre i fins a uns 4 m per sobre.',
  connects:'Antena TDT (a dalt), antena DAB (al mig) i dipol FM (a baix). Els cables baixen per la seva cara posterior.',
  example:'Si cal reorientar l\'antena TDT, s\'afluixa la seva brida al màstil i es gira sense tocar la DAB ni l\'FM.',
  confusion:'Al model, entre els elements de dues antenes consecutives hi ha almenys 1 m de separació vertical; és un criteri de disseny del simulador, no una cita normativa.',
@@ -357,7 +357,7 @@ def({id:'tirants', support:true, fam:'punt', layer:'equips', svc:'rtv', floor:RO
  links:['torre']});
 def({id:'antena', fam:'punt', layer:'equips', svc:'rtv', floor:ROOF, zone:'comuna (coberta)', main:true,
  name:'Antena TDT (Yagi UHF amb reflector de panell)', sigla:'',
- what:'Antena directiva de televisió digital terrestre amb un reflector de panell de varetes, un dipol a la caixa de connexió taronja i files de directors sobre dos bums longitudinals. Inspirada en antenes comercials del tipus Televes, sense marques.',
+ what:'Antena directiva de televisió digital terrestre amb un reflector de panell de varetes, un dipol a la caixa de connexió taronja i files de directors en tres braços. Mides de la Televes DAT BOSS ref. 149921 (1142 × 560 × 736 mm), sense logotip; els angles del reflector i dels braços són aproximats.',
  purpose:'Capta els canals de TDT de la banda UHF que arriben des del repetidor.',
  where:'Part superior del màstil, amb la seva brida pròpia.',
  connects:'Caixa del dipol → cable coaxial de l\'antena TDT → capçalera.',
@@ -366,7 +366,7 @@ def({id:'antena', fam:'punt', layer:'equips', svc:'rtv', floor:ROOF, zone:'comun
  nets:['cab_capt'], canals:['canal_enllac_sup'], links:['mastil','capcalera']});
 def({id:'antena_dab', fam:'punt', layer:'equips', svc:'rtv', floor:ROOF, zone:'comuna (coberta)',
  name:'Antena DAB de 3 elements (polarització vertical)', sigla:'',
- what:'Antena de ràdio digital per a la banda III amb tres elements verticals sobre un bum horitzontal: reflector, dipol plegat central amb caixa taronja i director.',
+ what:'Antena de ràdio digital per a la banda III amb tres elements verticals sobre un bum horitzontal: reflector, dipol plegat central amb caixa taronja i director. Mides de la Televes ref. 1050 (bum de 560 mm, reflector de 840 mm).',
  purpose:'Capta les emissores de ràdio digital DAB, que s\'emeten amb polarització vertical.',
  where:'Al mig del màstil, almenys 1 m per sota de l\'antena TDT i per sobre del dipol FM.',
  connects:'Caixa del dipol plegat → cable coaxial de l\'antena DAB → capçalera.',
@@ -375,7 +375,7 @@ def({id:'antena_dab', fam:'punt', layer:'equips', svc:'rtv', floor:ROOF, zone:'c
  nets:['cab_dab'], canals:['canal_enllac_sup'], links:['mastil','capcalera']});
 def({id:'antena_fm', fam:'punt', layer:'equips', svc:'rtv', floor:ROOF, zone:'comuna (coberta)',
  name:'Antena FM (dipol circular)', sigla:'',
- what:'Dipol d\'FM doblegat en forma d\'anella horitzontal, amb la caixa de connexió taronja a l\'obertura de l\'anella i un braç de subjecció al màstil.',
+ what:'Dipol d\'FM doblegat en forma d\'anella horitzontal, amb la caixa de connexió taronja i un braç de subjecció al màstil. Mides de la Televes ref. 1201 (Ø500 mm).',
  purpose:'Capta la ràdio FM (87,5–108 MHz) de manera gairebé igual en totes les direccions.',
  where:'Part baixa del màstil, almenys 1 m per sota de l\'antena DAB i per sobre de la torre.',
  connects:'Caixa del dipol → cable coaxial de l\'antena FM → entrada d\'FM de la capçalera.',
@@ -384,7 +384,7 @@ def({id:'antena_fm', fam:'punt', layer:'equips', svc:'rtv', floor:ROOF, zone:'co
  nets:['cab_fm'], canals:['canal_enllac_sup'], links:['mastil','capcalera']});
 def({id:'parabola', support:true, fam:'punt', layer:'equips', svc:'rtv', floor:ROOF, zone:'comuna (coberta)', optional:true,
  name:'Antena parabòlica offset', sigla:'',
- what:'Reflector parabòlic offset (de focus desplaçat) de color clar, amb suport posterior, brides a la torre i un braç frontal que sosté l\'LNB. El centre del reflector és a 1 m sobre el paviment de la coberta.',
+ what:'Reflector parabòlic offset (de focus desplaçat) d\'alumini de color clar, de 747 × 833 mm (Televes ISD 830, ref. 793102), amb suport posterior en un pal vertical fixat a la torre i un braç frontal que sosté l\'LNB. El centre del reflector és a 1 m sobre el paviment de la coberta.',
  purpose:'Concentra els senyals de satèl·lit en l\'LNB. En un reflector offset, el focus queda per sota del feix i el braç no fa ombra al senyal.',
  where:'Coberta, fixada en un lateral de la torre, orientada cap al satèl·lit amb el camí lliure d\'obstacles.',
  connects:'Reflector → LNB → cable coaxial de l\'LNB → RITS.',
@@ -447,7 +447,7 @@ if (MODEL==='edifici') for (const f of FLOORS) {
    nets:['xd_rtv',...SIDES.map(s=>`xs_rtv_${f}${s}`)], canals:['canal_principal',...CSIDES.map(c=>`csc_${f}${c[0]}`)], links:[`rs_${f}`]});
   if(!CONF.star) def({id:`cseg_${f}`, fam:'punt', layer:'punts', svc:'fo', floor:f, zone:'comuna', rs:true, parent:`rs_${f}`,
    name:`Caixa de segregació de fibra òptica — ${P}`, sigla:'',
-   what:'És la realització física del punt de distribució òptic: una caixa on es fan els empalmaments entre les fibres de distribució de la planta i els cables d\'escomesa dels habitatges.',
+   what:'És la realització física del punt de distribució òptic: una caixa on es fan els empalmaments entre les fibres de distribució de la planta i els cables d\'escomesa dels habitatges. Mides de la Televes ref. 231301 (153 × 214 × 67 mm). Al model, les escomeses surten per dalt amb premsaestopes afegits.',
    purpose:'Separa les fibres que es queden a la planta. Les fibres de les plantes superiors hi passen sense tallar (fibres en pas). Guarda bucles de reserva.',
    where:`Dins del registre secundari de la ${P.toLowerCase()}.`,
    connects:`Xarxa de distribució de fibra ↔ cables d\'escomesa de dispersió cap ${nHab("a l'habitatge",'als # habitatges')} (${ALL}).`,
@@ -492,7 +492,7 @@ const PRESN={2:PRESES, 3:[...PRESES,{k:'rtv_d3', t:'rtv', room:'d3'},{k:'dat_d3'
 PRESN[4]=[...PRESN[3],{k:'rtv_d4', t:'rtv', room:'d4'},{k:'dat_d4', t:'dat', room:'d4'}];
 const presesOf = u => PRESN[u.nd||2];
 /* PAU + repartidor de RTV segons les sortides (Televes, full tècnic DS11220014): referència, mides i pèrdues TER/SAT */
-const PAURTV={4:{ref:'519534', mm:'109 × 54 × 18 mm', db:'9/8 dB'}, 5:{ref:'519535', mm:'uns 170 × 54 × 18 mm', db:'11/10 dB'}, 6:{ref:'519536', mm:'uns 175 × 54 × 18 mm', db:'12/11 dB'}};
+const PAURTV={4:{ref:'519534', mm:'109 × 54 × 18 mm', db:'9/8 dB'}, 5:{ref:'519535', mm:'176 × 54 × 18 mm', db:'11/10 dB'}, 6:{ref:'519536', mm:'176 × 54 × 18 mm', db:'12/11 dB'}};
 const PTYPE = {
   rtv:{svc:'rtv', tech:'coax', reg:'Registre de presa de RTV', bat:'Base d\'accés de terminal de RTV', net:'xi_rtv'},
   dat:{svc:'pt',  tech:'pt',   reg:'Registre de presa de parells trenats', bat:'Base d\'accés de terminal RJ45', net:'xi_dat'},
@@ -696,7 +696,7 @@ function defUnit(u) {
   /* equips de l'usuari */
   def({id:`ont_${U}`, fam:'punt', layer:'equips', svc:'fo', floor:f, unit:U, zone:'privada (equip d\'usuari)', room:'sala',
    name:`Terminal de xarxa òptica — ${N}`, sigla:'ONT',
-   what:'L\'ONT (Optical Network Terminal) és un equip actiu que converteix el senyal òptic de la fibra (llum) en senyal elèctric de dades. Normalment el subministra l\'operador.',
+   what:'L\'ONT (Optical Network Terminal) és un equip actiu que converteix el senyal òptic de la fibra (llum) en senyal elèctric de dades. Normalment el subministra l\'operador. Mides de la Televes ref. 769507 (143 × 107 × 34 mm).',
    purpose:'Fa el canvi de mitjà: de fibra òptica a una connexió elèctrica Ethernet.',
    where:'Sala d\'estar, en un prestatge sobre la presa òptica, amb presa de corrent. Els connectors (fibra i Ethernet) són al darrere, de cara a la paret.',
    connects:'Presa òptica de la sala → latiguillo òptic → ONT → latiguillo Ethernet → encaminador.',
@@ -1186,7 +1186,7 @@ Object.assign(EL.cab_sat_int, {name:"Cable coaxial interior de satèl·lit A (PV
  links:['rits_ff','cab_sat','cap_avant','cap_fi_1'],
  vt:{A:{connects:"Unió F‑F del registre d'enllaç → entrada SAT de la centraleta, que té l'amplificador de FI integrat."}, B:{connects:"Unió F‑F del registre d'enllaç → entrada de l'amplificador de FI 1."}}});
 Object.assign(EL.lnb, {name:"LNB doble (convertidor de baix soroll, dues sortides)",
- what:"Capçal amb botzina i cos de plàstic situat al focus de la parabòlica, mirant cap al reflector, amb dues sortides F independents (A i B).",
+ what:"Capçal amb botzina i cos de plàstic situat al focus de la parabòlica, mirant cap al reflector, amb dues sortides F independents (A i B). Model basat en el Televes ref. 747802.",
  connects:"Reflector → LNB → sortida A (cable de satèl·lit A) i sortida B (cable de satèl·lit B).",
  confusion:"Cada sortida rep l'alimentació pel seu cable des de l'amplificador de FI corresponent de la capçalera.", links:['parabola','cab_sat','cab_sat2']});
 EL.parabola.nets=['cab_sat','cab_sat2']; EL.parabola.connects="Reflector → LNB doble → dos cables coaxials (sortides A i B) → RITS.";
@@ -1300,7 +1300,7 @@ const SIMPLIFICATIONS = [
   "«Senyal»: els polsos que recorren els cables són una animació didàctica. El color indica la tecnologia i el moviment el sentit, però no la velocitat real ni el nivell del senyal.",
   "L'entorn (carrer, arbres, muntanyes, cel i posició del sol) és ambientació: no correspon a cap lloc real.",
  'Model didàctic simplificat. La configuració real depèn del projecte i de la normativa aplicable.',
- 'Els tubs tenen el diàmetre normatiu (RD 346/2011). Fora del RITS, caixes i alguns equips petits estan ampliats per poder-los veure i seleccionar (no el PAU de fibra, els adaptadors i connectors SC/APC ni el multiplexor, que són a mida real); els cables, en canvi, tenen el diàmetre real d\'una referència comercial documentada: coaxial RG-6 Ø6,6 mm (també latiguillos i RITS), escomesa de 2 fibres Ø3,8 mm, '+(CONF.star?'escomesa de 2 fibres també a la distribució en estrella':CONF.fib===48?'cable de distribució de fibra Ø8 mm (el d\'un cable interior de 48 fibres, coherent amb el panell de sortida de 48 connectors)':'cable de distribució de fibra Ø10 mm (96 fibres, valor aproximat)')+', latiguillos de fibra Ø2 mm, mànega de '+CONF.pt+' parells Ø'+PT_D[CONF.pt]+' mm'+(CONF.pt===50?'':' (valor aproximat)')+', escomesa de 2 parells Ø4 mm i Cat 6 Ø6,2 mm. Els cables fins es poden seleccionar igualment: la zona de clic és un volum invisible més gruixut.',
+ 'Els tubs tenen el diàmetre normatiu (RD 346/2011). Els equips amb model propi (antenes, parabòlica, LNB, torre, derivadors, PAU, multiplexor, regletes, ONT, connectors i, a l\'edifici, la caixa de segregació) són a mida real; l\'arqueta d\'entrada i algunes peces petites estan ampliades per poder-les veure i seleccionar. L\'encaminador, els registres i les plaques de dades i de fibra són genèrics, sense cap referència comercial; els cables, en canvi, tenen el diàmetre real d\'una referència comercial documentada: coaxial RG-6 Ø6,6 mm (també latiguillos i RITS), escomesa de 2 fibres Ø3,8 mm, '+(CONF.star?'escomesa de 2 fibres també a la distribució en estrella':CONF.fib===48?'cable de distribució de fibra Ø8 mm (el d\'un cable interior de 48 fibres, coherent amb el panell de sortida de 48 connectors)':'cable de distribució de fibra Ø10 mm (96 fibres, valor aproximat)')+', latiguillos de fibra Ø2 mm, mànega de '+CONF.pt+' parells Ø'+PT_D[CONF.pt]+' mm'+(CONF.pt===50?'':' (valor aproximat)')+', escomesa de 2 parells Ø4 mm i Cat 6 Ø6,2 mm. Els cables fins es poden seleccionar igualment: la zona de clic és un volum invisible més gruixut.',
  'Caixes terminals òptiques (CTO): totes tres tenen el mateix panell de 48 adaptadors. A les d\'operador es dibuixen 24 fibres (files 1 a 3) sense divisor òptic; a la realitat, la CTO d\'un operador sol rebre poques fibres i repartir-les amb un divisor. A cada caixa només es mostra oberta la safata superior, amb 12 empalmaments.',
  'Les corbes dels cables respecten el radi mínim de curvatura de cada tipus; els latiguillos dels equips fan corbes contínues, com un cable solt (RG-6 33 mm, fibra d\'escomesa 18 mm, fibra de distribució 80 mm, mànega 144 mm, Cat 6 25 mm). Dins dels tubs, cada cable segueix el camí del tub desplaçat, amb el mateix radi, i no en surt. Al RITS, dins dels corrugats d\'entrada i als ponts entre mòduls, i a l\'entrada dels cables de l\'operador a les CTO del RITI, algunes corbes queden per sota del mínim perquè l\'espai del model no dona per més.',
  'Registre secundari: els coaxials van per carrils arran de la placa del fons i pugen junt a les parets; la fibra i els parells de dispersió hi passen per davant; els baixants entren i surten dels tubs en posicions fixes. Sangrat de la mànega: es representa una finestra de 16 cm amb la coberta oberta, 8 grups de parells en pas (en lloc dels parells reals que hi passen) i els '+CONF.ppf+' parells de la planta, trenats, que entren per sota a la regleta; les escomeses en surten per dalt.',
@@ -1308,6 +1308,7 @@ const SIMPLIFICATIONS = [
  'Les canalitzacions tenen el nombre de tubs i el diàmetre del RD 346/2011; els tubs es dibuixen translúcids i llisos (sense corrugat), excepte a la coberta i al RITS.',
  'Els habitatges tenen de 2 a 4 dormitoris ('+SIDES.map((k,i)=>`${k}: ${CONF.dorm[i]}`).join(', ')+'), a més de sala d\'estar, cuina, dos banys, distribuïdor i rebedor; el nombre es tria a l\'atzar en generar l\'edifici i cada porta és igual a totes les plantes. Hi ha una distribució per a cada nombre de dormitoris, reflectida segons la porta. Dotació mínima de preses: 1 de RTV i 1 registre de parells trenats per estància (amb BAT doble a la sala i al dormitori 1), 2 coaxials de TBA, 1 de fibra òptica a la sala i 1 registre configurable. Les preses de corrent properes no es dibuixen.',
  'Locals de la planta baixa: es compten a la previsió de línies (3 per local, RD 346/2011, annex II, 3.1.2), però la seva xarxa de dispersió i interior no es dibuixa. Els noms i els productes són inventats.',
+ 'Interiors practicables: el PAU de fibra, la caixa de segregació, la roseta de parells i les BAT s\'obren per veure com són per dins. La tapa del PAU de fibra i les plaques de les BAT, que en realitat es desmunten, aquí s\'abaten. L\'interior del PAU de fibra i de la caixa de l\'edifici segueix fotos del fabricant, però les safates no duen la coberta; el de la roseta, les BAT i la caixa de les cases és genèric. Les fibres es dibuixen més gruixudes. Els PAU de RTV i de TBA i els derivadors són blocs segellats i no s\'obren.',
  'Enllumenat dels habitatges: els punts de llum, interruptors i commutadors són decoratius (no formen part de la ICT) i no se\'n dibuixa la instal·lació elèctrica. De nit, amb la façana tancada, només hi ha algunes estances enceses fins que se\'n toca el mecanisme.',
  'Les preses s\'han situat de manera orientativa. En un projecte real la posició depèn del mobiliari previst i de les distàncies que fixa la normativa.',
  CONF.star ? 'Fibra en estrella: un cable de dues fibres per habitatge, sense empalmaments, des del registre principal òptic del RITI fins al PAU. El RD 346/2011 (annex II, 3.3.4) ho preveu fins a 20 PAU. Al panell de sortida tots els cables entren per un sol premsaestopes i les safates es dibuixen igual que amb un cable multifibra.'

@@ -20,6 +20,7 @@ Página web estática publicada con GitHub Pages en <https://ddelapaz1.github.io
 | `js/dades.js` | Datos: `UNITS`, `SERVICES`, `TRAMS`, `TECHS`, registro `EL`, `CONCEPTS`, `QUIZ`, `SIMPLIFICATIONS` | **Sí** |
 | `js/app.js` | Aplicación: geometría, interfaz, visibilidad, selección, etiquetas y arranque (`init()`) | **Sí** |
 | `js/coaxial.js` | Red interior de usuario de todos los servicios: rutas empotradas, registros de paso, tabiques (`ENVANS`), trasdosado del RTR (`XTR`) y comprobador | **Sí** |
+| `js/interiors.js` | Tapas practicables e interior de PAU de fibra, cajas de segregación, roseta de pares y BAT (`lidBox()`) | **Sí** |
 | `js/locals.js` | Locales de la planta baja del edificio (solo `index.html`): `SHOPS` (horno, informática, farmacia, peluquería, comestibles) y `buildOffice()` | **Sí** |
 | `js/flight.js` | Vol lliure: cámara, límites, teclado, ratón, mando y punto de mira | **Sí** |
 | `js/llums.js` | Iluminación de las viviendas: tabla de estancias (`llumsTable`), puntos de luz, interruptores y conmutadores; el sombreador sale de la misma tabla | **Sí** |
@@ -39,7 +40,7 @@ No hay *build*, ni npm, ni módulos ES: los `<script>` son clásicos y comparten
 Cualquier archivo nuevo que necesite la web debe ir dentro del repositorio y referenciarse con **ruta relativa**
 (nada de CDN), para que funcione igual en local y en GitHub Pages.
 
-Los scripts se cargan en este orden: `vendor/*`, `js/dades.js`, `js/llums.js`, `js/grafics.js`, `js/entorn.js`, (`js/dades-cases.js`), `js/app.js`, `js/coaxial.js`, (`js/locals.js`), `js/flight.js`,
+Los scripts se cargan en este orden: `vendor/*`, `js/dades.js`, `js/llums.js`, `js/grafics.js`, `js/entorn.js`, (`js/dades-cases.js`), `js/app.js`, `js/coaxial.js`, `js/interiors.js`, (`js/locals.js`), `js/flight.js`,
 (`js/cases.js` o `js/config.js`), `js/hud.js` y, al final, `init()` en las casas o `confStart()` en el edificio (inline en la página). Los cambios en `js/app.js` y `js/dades.js` afectan a los dos
 modelos: compruébalos en las dos páginas.
 
@@ -108,6 +109,10 @@ Bloque «RENDIMENT» antes de `loop()` en `js/app.js`:
   (mallas que no se dibujan con la hoja cerrada), `shared` + `mate` (mallas que solo se ocultan si también está cerrada la hoja `mate`,
   como los adaptadores SC/APC de las CTO) y `onMove(l)` (geometría que sigue a la hoja, como las fibras flexibles de las CTO).
 
+- **Equipos practicables** (`js/interiors.js`): `lidBox()` crea la hoja `tapa:<id>` de `pau_fo_*`, `cseg_*`, `pau_pt_*` y `bat_*`. Campos: `own` (no se
+  abre con «obre els registres») y `solo` (mallas fusionadas que solo se ven con la tapa cerrada). Usan `EL[id].openOf`, no `lid`. Los modelos `pau_fo.glb` y `caixa_fo.glb` llevan
+  la tapa en materiales aparte (`tapa*`, `etiqueta`, `porta*`), que coloca `modelPart()`. `batHoles()` recorta el tabique ante cada toma: si dos tomas de un tabique se acercan a menos de 8 cm, los huecos se solapan.
+  Los repartidores y derivadores de zamak están sellados: no se abren.
 - **Hojas cerradas de las viviendas** (`arm|int|por|rpl`): `leafProxies()` las fusiona por vivienda y tipo; las sueltas solo se dibujan si alguna del grupo está abierta.
 - **Tabiques, puertas y muebles**: si mueves un tabique, cambia también `llumsTable()` y `doors`. Comprueba que ninguna hoja toca un mueble al abrirse
   (1 m libre ante el balcón, armarios y electrodomésticos). El dormitorio M lleva puerta corredera porque una batiente tocaría la cama.
@@ -149,7 +154,7 @@ Bloque «RENDIMENT» antes de `loop()` en `js/app.js`:
 | Locales y oficinas de la planta baja | `LOCS`, `buildGroundFloor()` (`js/app.js`), `SHOPS`, `buildOffice()` (`js/locals.js`) |
 | Mánega de pares (50 en las casas; según `CONF.pt` en el edificio) y sangrado | `PT50`, `buildPairRiser()`, `pairWindow()`, `PAIRC` |
 | Conectores F y cargas | `fFemale()`, `fMale()`, `coaxPlug()` (modelo 417101), `fLoad()` (modelo 4061) |
-| PAU de RTV en la vivienda (519534; 519535 y 519536 procedurales con 3 y 4 dormitorios) | `PRD`, `PRD5`, `PRD6`, `pauRtvD()`, `pauRtvPos()`; cables de dispersión en `buildUnit()` (bucle en U por debajo) |
+| PAU de RTV en la vivienda (519534; 519535 y 519536 con 3 y 4 dormitorios) | `PRD`, `PRD5`, `PRD6`, `pauRtvD()`, `pauRtvK()`, `pauRtvPos()`; cables de dispersión en `buildUnit()` (bucle en U por debajo) |
 | PAU de TBA coaxial en la vivienda (519602, `div_tba_*`) | `PTD`, `pauTbaPos()`; salidas `TBAOUT`/`TBATAIL` en `buildInterior()` |
 | Fibra en la vivienda (PAU 231502, SC/APC) | `pauFoPos()`, `scQuat()`, `scAdapter()`, `scPlug()`; presa óptica en el bucle de `PRESES` de `buildInterior()` |
 | Modelos glTF | `MODELS`, `loadModel()`, `placeModel()`, `modelPoint()` (al final de `app.js`) |
@@ -157,7 +162,7 @@ Bloque «RENDIMENT» antes de `loop()` en `js/app.js`:
 | Cocina (módulos de 60 cm alineados con las juntas), nevera y lavavajillas practicables | `buildFurniture()`, `buildFridgeCansAndDoor()` (hoja `nev:<vivienda>`), `buildDishwasher()` (hoja `rpl:<vivienda>`) |
 | Puertas interiores (hojas `por:`; lista `doors` de `distOf(u)`), armarios practicables (`arm:`) | `innerDoor()`, `armari()` |
 | Interruptores y conmutadores (hojas `int:` con `light`) y puntos de luz | `buildLlums()`, `llumToggle()`, `llumsSync()` (`js/llums.js`) |
-| Antenas | `buildAntennas()` |
+| Antenas y torre (Torre 180 procedural; antenas, parabólica y LNB en glTF; `ANTP`, puntos de reserva) | `ANT`, `ANTP`, `buildAntennas()` |
 | Cotxes (Tesla Model 3, Corolla, RAV4, A4 Avant; colors per vèrtex, material `AM.carV`) | `CARS`, `carBody()`, `carClass()`, `carModel(x,y,z,dir,type,mat,o)` |
 
 ### Cables: diámetros y curvas
@@ -275,13 +280,23 @@ después de `js/app.js` y **redefine funciones** (`buildArchitecture`, `buildLan
 | PAU de fibra óptica 231502 (119 × 94 × 33) | `pau_fo.glb` | RTR de cada vivienda (`pauFoPos(u)`) |
 | Adaptador SC/APC simplex con tapa autoblocante | `adaptador_sc.glb` | PAU de fibra y presa óptica de la sala (`scAdapter`) |
 | Conector SC/APC de latiguillo (52 mm) | `sc_apc.glb` | PAU, presa óptica y ONT (`scPlug`) |
+| Antena UHF 149921 (1142 × 560 × 736) | `antena_uhf.glb` | Torre (`buildAntennas()`) |
+| Antena DAB 1050 | `antena_dab.glb` | Torre |
+| Antena FM 1201 (Ø500) | `antena_fm.glb` | Torre |
+| Parabólica ISD 830 793102 (747 × 833) | `parabolica.glb` | Pal lateral de la torre |
+| LNB doble 747802 | `lnb.glb` | Foco de la parabólica |
+| ONT 769507 (143 × 107 × 34) | `ont.glb` | Sala de cada vivienda |
+| Regleta de 10 pares 2172 (122,5 × 21 × 40) | `regleta.glb` | STDP y registros secundarios (`kroneModule`) |
+| Caja de segregación 231301 (153 × 214 × 67) | `caixa_fo.glb` | Registros secundarios del edificio en árbol-rama (`CSEG`) |
+| PAU de 5 salidas 519535 (176 × 54 × 18) | `pau_rtv5.glb` | RTR con 3 dormitorios (`pauRtvK(u)`) |
+| PAU de 6 salidas 519536 (176 × 54 × 18) | `pau_rtv6.glb` | RTR con 4 dormitorios |
 
 Cómo funcionan en la web:
 
-- `MODELS` lista los archivos. `init()` activa los paneles antes de cargar los equipos de la escena inicial. El
+- `MODELS` lista los archivos; `modelUnused(k)` evita descargar los que la configuración no usa. `init()` activa los paneles antes de cargar los equipos de la escena inicial. El
   mezclador 740710 se carga al entrar en la variante B. Si un archivo falta o la página se abre con
   `file://`, cada función usa su **modelo procedural de reserva** (mantenlo siempre).
-- `placeModel(k, el, x, y, z, recolor, rot)` comparte la geometría del modelo, registra cada malla al elemento `el` y devuelve las mallas
+- `placeModel(k, el, x, y, z, recolor, rot, mirror)` (`mirror`: reflejado en X, solo para modelos sin textos) comparte la geometría del modelo, registra cada malla al elemento `el` y devuelve las mallas
   (añádelas a `G.pick` si deben seleccionarse). `rot`: número (giro en Y), `[x,y,z]` (Euler) o un `THREE.Quaternion`.
   `recolor` cambia colores por **nombre de material** (p. ej. `{banda: 0x1565C0}` en los T12 de FI).
 - Los **objetos vacíos** del modelo marcan puntos de anclaje y se leen con `modelPoint(k, nombre)`: puertos F
@@ -305,6 +320,7 @@ Cómo funcionan en la web:
 4. Modelo: `models/src/scripts/REF_model.py` se ejecuta con
    `/Applications/Blender.app/Contents/MacOS/Blender -b --factory-startup -P script.py`; construye la geometría,
    une las piezas por material, guarda el `.blend` y exporta el `.glb`. Comprobar con un render EEVEE en segundo plano.
+   Los scripts nuevos pueden usar `comu.py` (materiales, primitivas, conector F, exportación).
 5. Integrar en `js/app.js` (`MODELS`, `placeModel`, puntos de anclaje, reserva procedural), actualizar la ficha en
    `EL`, `models/README.md` y esta tabla.
 6. **Los DWG, DXF y SVG del fabricante no se publican** (`.gitignore`); sí el `.glb`, el `.blend` (sin el plano), la

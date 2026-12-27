@@ -480,8 +480,7 @@ function buildRSC(i, C){
     /* caixa de segregació de fibra (160 × 90 × 80 mm) sobre la línia del tub de fibra: la distribució hi entra i en surt pels
        laterals; les escomeses de les dues cases surten per dalt */
     { const el=`cseg_${i}`, cx=0.12, cy=ML.fo, gl=[], cyl=new THREE.CylinderGeometry(0.0065,0.0065,0.012,12);
-      iBox(el,0.16,0.09,0.08,cx,cy,0.065,0xF2F2F2);
-      iBox(el,0.10,0.025,0.006,cx,cy+0.012,0.108,0x0AA5C2,{pick:false});
+      openCsegC(i,el,cx,cy,0.025);   // caixa, tapa practicable i interior (js/interiors.js)
       const M=(x,y,z,ax)=>{ const m=new THREE.Matrix4().makeTranslation(x,y,z); if(ax==='x') m.multiply(new THREE.Matrix4().makeRotationZ(Math.PI/2)); return m; };
       gl.push([cyl,M(cx-0.086,cy,0.075,'x'),0x3A3F45]); if(i===2) gl.push([cyl,M(cx+0.086,cy,0.075,'x'),0x3A3F45]);
       for(const dx of [-0.03,0.03]) gl.push([cyl,M(cx+dx,cy+0.051,0.075),0x3A3F45]);

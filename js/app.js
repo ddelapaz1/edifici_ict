@@ -391,8 +391,8 @@ function ctoTableTex(cells){ return canvasTex(1000,1140,(g,w,h)=>{ g.fillStyle='
 const FO12=[0x1E63C6,0xF07F14,0x2E9B3F,0x7A4A21,0x8A9097,0xF4F4F0,0xC62828,0x26282B,0xF2C200,0x7B3FA0,0xF08FB0,0x4FC3D9];
 const PIGTAIL=0xEDE6CC, CTO_WRAP=0x1C1D1F;
 /* safata d'empalmament (centre a l'origen, oberta cap a −z): fons, vora, rodet i, si open, 12 empalmaments amb protector */
-function ctoTray(parts, cx, cy, z, open){
-  const w=0.150, h=0.112, t=0.009, C=0xD5D9DB, C2=0xC3C9CD;
+function ctoTray(parts, cx, cy, z, open, o={}){
+  const w=0.150, h=0.112, t=0.009, C=o.C??0xD5D9DB, C2=o.C2??0xC3C9CD, nf=o.n??12;
   const rr=(P,x,y,r)=>{ P.moveTo(-x+r,-y); P.lineTo(x-r,-y); P.quadraticCurveTo(x,-y,x,-y+r); P.lineTo(x,y-r); P.quadraticCurveTo(x,y,x-r,y); P.lineTo(-x+r,y); P.quadraticCurveTo(-x,y,-x,y-r); P.lineTo(-x,-y+r); P.quadraticCurveTo(-x,-y,-x+r,-y); return P; };
   const ex=(s,d)=>new THREE.ExtrudeGeometry(s,{depth:d,bevelEnabled:false,curveSegments:5});
   const rim=rr(new THREE.Shape(),w/2,h/2,0.022); rim.holes.push(rr(new THREE.Path(),w/2-0.0015,h/2-0.0015,0.0205));
@@ -402,7 +402,7 @@ function ctoTray(parts, cx, cy, z, open){
   const sx=-0.024, cyl=new THREE.CylinderGeometry(0.025,0.025,0.006,28); cyl.rotateX(Math.PI/2); parts.push([cyl,at4(cx+sx,cy,z-0.004),C2]);
   for(let k=0;k<4;k++){ const a=Math.PI/4+k*Math.PI/2, g=new THREE.BoxGeometry(0.018,0.007,0.001); g.rotateZ(a); parts.push([g,at4(cx+sx+Math.cos(a)*0.030,cy+Math.sin(a)*0.030,z-0.0085),C]); }   // aletes que retenen les fibres
   for(let i=0;i<=12;i++) for(const x of [0.017,0.041]) B(x,x+0.007,-0.0228+i*0.0038-0.0005,-0.0228+i*0.0038+0.0005,0.001,0.006,C2);   // pinta de 12 posicions
-  for(let i=0;i<12;i++){ const v=-0.0209+i*0.0038, c=FO12[i], rr2=0.0275+0.0006*i, d=-0.0025-0.0003*i, g=new THREE.CylinderGeometry(0.0013,0.0013,0.036,8); g.rotateZ(Math.PI/2);
+  for(let i=0;i<nf;i++){ const v=-0.0209+i*0.0038, c=FO12[i], rr2=0.0275+0.0006*i, d=-0.0025-0.0003*i, g=new THREE.CylinderGeometry(0.0013,0.0013,0.036,8); g.rotateZ(Math.PI/2);
     parts.push([g,at4(cx+0.0325,cy+v,z-0.0035),0xE3EAEE]);                                                                        // protector termoretràctil
     const ring=new THREE.TorusGeometry(rr2,0.0003,4,40); parts.push([ring,at4(cx+sx,cy,z+d),c]);                                  // reserva de fibra al rodet
     F(bezS([sx,rr2,d],[sx+0.02,rr2,d],[-0.002,v,-0.0035],[0.0145,v,-0.0035],10),0.0003,c);                                       // fibra del cable
@@ -533,7 +533,7 @@ function ctoView(k){
    + 4 locals × 3 + serveis comuns 2 = 46 línies; × 1,2 = 55,2 → mànega normalitzada de 75 parells (8 regletes de sortida).
    Regletes d'entrada: 1,5 × 75 = 112,5 → 12 regletes (120 parells). A cada planta, sangrat de 10 parells cap a una regleta
    del registre secundari: 8 connectats a les quatre escomeses de 2 parells i 2 lliures. */
-const KR={L:0.125, h:0.022, d:0.032, pitch:0.034};
+const KR={L:0.1225, h:0.021, d:0.040, pitch:0.034};   // Televes 2172: 122,5 × 21 × 40 mm
 const KRI={xl:2.7725, xr:3.1275, yTop:1.80, zb:-4.71, xm:2.95};
 let KRONE_TEX=null;
 function kroneTex(){ return KRONE_TEX ||= canvasTex(512,96,(g,w,h)=>{ g.fillStyle='#F2F1EC'; g.fillRect(0,0,w,h);
@@ -545,6 +545,7 @@ function kroneTex(){ return KRONE_TEX ||= canvasTex(512,96,(g,w,h)=>{ g.fillStyl
 const krX = (xc,p) => xc-KR.L/2+0.004+(p-0.5)*(KR.L-0.008)/10;
 function kroneModule(el, xc, yc, zb, o={}){
   const {L,h,d}=KR, zf=zb+d;
+  if(MODELS.regleta.scene){ const ms=placeModel('regleta',el,xc,yc,zb); if(o.pick!==false) G.pick.push(...ms); return; }
   rBox(el,xc-L/2,xc+L/2,yc-h/2,yc+h/2,zb,zf-0.0005,0xEDEBE4,'plastic',{pick:o.pick!==false});
   rPlane(el,L,h,V(xc,yc,zf),V(0,0,1),kroneTex());
   /* suports grisos dels extrems */
@@ -707,7 +708,9 @@ const RSW={zP:-4.706, zF:-4.686, zIn:-4.64, yLoop:1.453};
 const TAPR={a:{t1:{lane:1.43,col:0.388}, t2:{lane:1.42,col:0.3795}, t3:{lane:1.285,col:1.538,fwd:true}, t4:{lane:1.295,col:1.5295,fwd:true}},
             b:{t1:{lane:1.41,col:0.371}, t2:{lane:1.40,col:0.3625}, t3:{lane:1.305,col:1.521}, t4:{lane:1.315,col:1.5125}}};
 const RISE={a:[RX.rtv-0.008,RZ], b:[RX.rtv+0.008,RZ], fo:[RX.fo,RZ]};   // posició (x, z) dels baixants dins dels tubs (Ø50)
-const CSEG={x:0.95, y:1.5, z:-4.685, gz:-4.66, xf:0.86, gx:{A:0.91, D:0.94, C:1.00, B:1.03}};   // caixa de segregació (a la placa) i premsaestopes
+/* caixa de segregació (Televes 231301, 153 × 214 × 67 mm): zb, cara posterior (sobre dos perfils, per deixar passar els coaxials); gz, eix dels
+   cables; xf, cons de la distribució; gx, premsaestopes de les escomeses a la cara de dalt; hh, mitja alçada */
+const CSEG={x:0.95, y:1.5, zb:-4.693, gz:-4.66, xf:0.9195, hh:0.107, gx:{A:0.946, D:0.964, C:0.984, B:1.004}};
 /* fibra en estrella: un cable d'escomesa per habitatge, junts en un feix hexagonal a l'eix del tub de fibra. pos[id]: [dx, dz] de cada
    cable dins del feix; r: radi del feix. Els de les plantes baixes van al davant, perquè en surten primer i no creuen els altres. */
 const STARF=(()=>{ if(MODEL!=='edifici'||!CONF.star) return null; const s=0.0043, P=[];
@@ -802,11 +805,10 @@ function buildICT(){
     }
     /* caixa de segregació de fibra a la placa del fons; premsaestopes: distribució per sota i per dalt, escomeses per dalt */
     if(!CONF.star){
-    iBox(`cseg_${f}`,0.22,0.34,0.08,CSEG.x,y+CSEG.y,CSEG.z,0xF2F2F2);
-    iBox(`cseg_${f}`,0.16,0.06,0.02,CSEG.x,y+CSEG.y+0.06,CSEG.z+0.045,0x0AA5C2,{pick:false});
+    openCseg(f);   // base, porta practicable i interior (js/interiors.js)
+    for(const dy of [-0.07,0.07]) rBox(`cseg_${f}`,CSEG.x-0.07,CSEG.x+0.07,y+CSEG.y+dy-0.01,y+CSEG.y+dy+0.01,-4.725,CSEG.zb,0xB9BEC2,'galv');
     { const gl=[], cy=new THREE.CylinderGeometry(0.0065,0.0065,0.012,12), M=(x,yy)=>new THREE.Matrix4().makeTranslation(x,yy,CSEG.gz);
-      for(const x of [CSEG.xf,...SIDES.map(k=>CSEG.gx[k])]) gl.push([cy,M(x,y+CSEG.y+0.176),0x3A3F45]);
-      gl.push([cy,M(CSEG.xf,y+CSEG.y-0.176),0x3A3F45]);
+      for(const x of SIDES.map(k=>CSEG.gx[k])) gl.push([cy,M(x,y+CSEG.y+CSEG.hh+0.006),0x3A3F45]);
       ictMesh(mergeParts(gl),0xFFFFFF,`cseg_${f}`,{std:{roughness:0.8,metalness:0,vertexColors:true}}); } }
     /* punt de distribució de parells: regleta Krone de 10 parells sobre placa (entrada per sota des del sangrat, sortida per dalt) */
     rBox(`bucle_${f}`,RSK.x-0.085,RSK.x+0.085,y+RSK.y-0.04,y+RSK.y+0.04,-4.725,-4.715,0xB9BEC2,'galv',{pick:true});
@@ -830,8 +832,8 @@ function buildICT(){
   /* --- Xarxa de distribució de fibra (de baix a dalt): entra i surt de la caixa de segregació pels premsaestopes;
          a sobre de la caixa es desplaça a x = 0,80 arran de placa, per darrere dels carrils de dispersió --- */
   const [fx,fz]=RISE.fo, gz=CSEG.gz, xf=CSEG.xf;
-  const foIn = y => [[fx,y+1.02,fz],[xf,y+1.22,gz],[xf,y+CSEG.y-0.17,gz]];
-  const foOut= y => [[xf,y+CSEG.y+0.17,gz],[xf,y+1.74,gz],[fx,y+1.86,-4.70],[fx,y+2.42,-4.70],[fx,y+2.54,fz]];
+  const foIn = y => [[fx,y+1.02,fz],[xf,y+1.22,gz],[xf,y+CSEG.y-CSEG.hh,gz]];
+  const foOut= y => [[xf,y+CSEG.y+CSEG.hh,gz],[xf,y+1.74,gz],[fx,y+1.86,-4.70],[fx,y+2.42,-4.70],[fx,y+2.54,fz]];
   /* a la safata del RITI la fibra passa per sobre de la mànega de parells i arran de placa fins que aquesta ja ha pujat (x = 1,05) */
   const go=CTO_FO.out, ysf=2.036+CBL.pt50.d/2+0.002+(CONF.star?STARF.r:CBL.foDist.d/2), xsf=fx+0.30;
   if(CONF.star) for(const u of UNITS){ const [dx,dz]=STARF.pos[u.id], yt=ysf+dx, z=go[2]+dz, R=0.06;   // tots els cables fan el mateix camí, desplaçat
@@ -878,6 +880,8 @@ function buildSecTrunk(f, C){
 /* PAU de fibra (Televes 231502) al RTR de l'habitatge u: origen (centre de la cara posterior), gir, cara ampla dels SC i
    punts del model (sc1…sc4, entrada_d, entrada_e). La sortida 1 cau sempre a X(-3.16), sigui quina sigui l'orientació. */
 const PFD={sc1:[-0.04123,-0.05004,0.0235], sc2:[-0.02158,-0.05004,0.0235], entrada_d:[0.0597,0.02334,0.007], entrada_e:[-0.0597,0.02334,0.007]};
+/* costat (en x de l'escena) per on l'escomesa entra al PAU de fibra: el de la seva baixada, a X(−2,96) */
+const xsFoSide=(u,at)=>{ const x=mx(u,-2.96), d=at('entrada_d').x, e=at('entrada_e').x; return Math.sign((Math.abs(d-x)<Math.abs(e-x)?d-e:e-d)); };
 function pauFoPos(u){
   const sz=SZ(u), rot=sz<0?Math.PI:0, q=new THREE.Quaternion().setFromAxisAngle(UP,rot);
   const pt=n=>(modelPoint('pauFo',n)||new THREE.Vector3(...PFD[n])).applyQuaternion(q);
@@ -888,14 +892,13 @@ function pauFoPos(u){
    sis connectors F cap avall (entrada, entrada carregada i 4 sortides, a 17 mm). El model no es reflecteix (serigrafia):
    a les vivendes C i D està girat 180°, així que l'ordre dels ports en x depèn de l'habitatge. at(n): boca del port n. */
 const PRD={in:-0.0426, inc:-0.0256, o1:-0.0086, o2:0.0084, o3:0.0254, o4:0.0424};
-/* habitatges de 3 i 4 dormitoris: PAU de 5 i 6 sortides (519535 i 519536), procedurals. Posicions dels ports i amplada (W)
-   mesurades sobre el dibuix del full tècnic DS11220014, amb el pas de 17 mm entre sortides: valors aproximats */
-const PRD5={in:-0.0787, o1:-0.0450, o2:-0.0280, o3:-0.0110, o4:0.0060, o5:0.0230, inc:0.0403}, PRD6={in:-0.0810, o1:-0.0460, o2:-0.0290, o3:-0.0120, o4:0.0050, o5:0.0220, o6:0.0390, inc:0.0757};
-const PRW={5:0.158, 6:0.174};
+/* habitatges de 3 i 4 dormitoris: PAU de 5 i 6 sortides (519535 i 519536, 176 × 54 × 18 mm). Ports mesurats sobre els plànols CAD */
+const PRD5={in:-0.0766, o1:-0.0426, o2:-0.0256, o3:-0.0086, o4:0.0084, o5:0.0254, inc:0.0424}, PRD6={in:-0.0766, o1:-0.0426, o2:-0.0256, o3:-0.0086, o4:0.0084, o5:0.0254, o6:0.0423, inc:0.0763};
 const pauRtvD = u => ({5:PRD5, 6:PRD6})[(u.nd||2)+2]||PRD;
+const pauRtvK = u => ({5:'pauRtv5', 6:'pauRtv6'})[(u.nd||2)+2]||'pauRtv';
 function pauRtvPos(u){
   const sz=SZ(u), rot=sz<0?Math.PI:0, q=new THREE.Quaternion().setFromAxisAngle(UP,rot);
-  const T=pauRtvD(u), pt=n=>((T===PRD&&modelPoint('pauRtv',n))||new THREE.Vector3(T[n],-0.0267,0.009)).applyQuaternion(q);
+  const T=pauRtvD(u), pt=n=>(modelPoint(pauRtvK(u),n)||new THREE.Vector3(T[n],-0.0267,0.009)).applyQuaternion(q);
   const PO=new THREE.Vector3(mx(u,-3.48),yb(u.f)+1.60,mz(u,-4.722));
   return {PO, rot, at:n=>PO.clone().add(pt(n))};
 }
@@ -949,7 +952,7 @@ function buildUnit(u, C){
     const pf=pauFoPos(u), ed=pf.at('entrada_d'), ee=pf.at('entrada_e'), en=Math.abs(ed.x-X(-2.96))<Math.abs(ee.x-X(-2.96))?ed:ee, out=Math.sign(X(-2.96)-en.x);
     /* en estrella no hi ha caixa: el cable surt del feix de la vertical, avança fins a la z del tub i puja */
     const sp=CONF.star&&STARF?STARF.pos[id]:null, st=sp ? (([x,z])=>[[x,y+1.10,z],[x,y+1.18,z],[gx,y+1.45,zt]])([RISE.fo[0]+sp[0],RISE.fo[1]+sp[1]])
-      : [[gx,y+CSEG.y+0.17,CSEG.gz],[gx,y+1.72,CSEG.gz],[gx,y+1.72+dz,zt]];
+      : [[gx,y+CSEG.y+CSEG.hh,CSEG.gz],[gx,y+1.72,CSEG.gz],[gx,y+1.72+dz,zt]];
     rCyl(`pau_fo_${id}`,0.0036,0.003,V(en.x+out*0.001,en.y,en.z),V(1,0,0),0x2A2D31,'rubber',{r2:0.0036});
     cable(`xs_fo_${id}`, `xs_fo_${id}`, [...st,[gx,H,zt],...viaRPS('fo',v,tp,w),pastMouth(accIn(tp,w),0.055),
       [X(-2.96),E,en.z],[X(-2.96),en.y,en.z],[en.x-out*0.008,en.y,en.z]], {tram:'disp',tech:'fo',svc:'fo',from:sp?`rs_${u.f}`:`cseg_${u.f}`, to:`pau_fo_${id}`, via:`cs_${id}`}); }
@@ -1105,15 +1108,17 @@ const BATP={};                                                  // boques de cad
 const BATZ=0.04, BATT=0.01, BATW=0.08, BATC={plate:0xF7F7F4, bezel:0xEDEDE9, step:0xE2E2DD, hole:0x2C2E31, strip:0x4A4D52, gold:0xD9B44A, pin:0x9A948F, ni:0xC9CCCF, cni:0x9A9FA5};
 /* boca RJ45 en mm, centrada en el connector mascle (11,7 × 6,6 mm): cos a dalt (contactes) i ranures de la pestanya a baix */
 const RJ45_OPEN=[[-6.1,3.6],[6.1,3.6],[6.1,-3.5],[4.7,-3.5],[4.7,-5.3],[3.4,-5.3],[3.4,-7.2],[-3.4,-7.2],[-3.4,-5.3],[-4.7,-5.3],[-4.7,-3.5],[-6.1,-3.5]];
-function batPlate(el,t,dbl,C,N){
+function batPlate(el,t,dbl,C,N,ends=[]){
   const Rv=new THREE.Vector3().crossVectors(UP,N).normalize(), Mw=new THREE.Matrix4().makeBasis(Rv,UP,N).setPosition(C);
-  const parts=[], T=(x,y,z)=>Mw.clone().multiply(new THREE.Matrix4().makeTranslation(x,y,z)), RX=new THREE.Matrix4().makeRotationX(Math.PI/2);
-  const add=(g,x,y,z,hex)=>parts.push([g,T(x,y,z),hex]), ports=BATP[el]=[], port=(x,y,z,t)=>ports.push({p:new THREE.Vector3(x,y,z).applyMatrix4(Mw), n:N.clone(), t});
-  const cyl=(r,h,x,y,z,hex,seg=28)=>parts.push([new THREE.CylinderGeometry(r,r,h,seg),T(x,y,z).multiply(RX),hex]);
+  const parts=[], LC={A:[],B:[]}, T=(x,y,z)=>Mw.clone().multiply(new THREE.Matrix4().makeTranslation(x,y,z)), RX=new THREE.Matrix4().makeRotationX(Math.PI/2);
+  let to=LC.B; const add=(g,x,y,z,hex)=>{ parts.push([g,T(x,y,z),hex]); to?.push([g,at4(x,y,z),hex]); }, ports=BATP[el]=[], port=(x,y,z,t)=>ports.push({p:new THREE.Vector3(x,y,z).applyMatrix4(Mw), n:N.clone(), t});
+  const cyl=(r,h,x,y,z,hex,seg=28)=>{ const g=new THREE.CylinderGeometry(r,r,h,seg); parts.push([g,T(x,y,z).multiply(RX),hex]); to?.push([g,at4(x,y,z).multiply(RX),hex]); };
   const shape=(pts,d,x,y,z,hex)=>{ const g=new THREE.ExtrudeGeometry(new THREE.Shape(pts.map(([a,b])=>new THREE.Vector2(a/1000,b/1000))),{depth:d,bevelEnabled:false}); add(g,x,y,z,hex); };
   const F=BATZ+BATT;                                                                     // frontal de la placa
-  const CX = t==='rtv' ? [[-0.0165,-0.004,true],[0.0165,-0.004,false]] : t==='tba' ? [[-0.0165,0,true],[0.0165,0,false]] : [];
+  const CX = t==='rtv' ? [[-0.015,0,true],[0.015,0,false]] : t==='tba' ? [[-0.0165,0,true],[0.0165,0,false]] : [];
+  to=CX.length?LC.A:null;                                                                // A: el que va amb la placa; B: el mecanisme (js/interiors.js)
   add(rrectGeo(BATW,BATW,BATT,0.006,0.001,CX.map(([x,y])=>[x,y,0.0065])),0,0,F-BATT/2,BATC.plate);   // placa (amb els forats de les preses coaxials)
+  to=LC.B;
   const ring=(ro,ri,d,x,y,z,hex)=>{ const sh=new THREE.Shape(); sh.absarc(0,0,ro,0,Math.PI*2,false); const h=new THREE.Path(); h.absarc(0,0,ri,0,Math.PI*2,true); sh.holes.push(h);
     add(new THREE.ExtrudeGeometry(sh,{depth:d,bevelEnabled:false,curveSegments:24}),x,y,z-d,hex); };          // anell extrudit cap endins; z = cara de davant
   const jack=(cx,cy)=>{                                                                  // mòdul RJ45 (femella 8P8C) de 15 × 18 mm
@@ -1131,6 +1136,9 @@ function batPlate(el,t,dbl,C,N){
     if(male){ ring(0.0034,0.0025,0.006,cx,cy,F-0.002,BATC.cni); cyl(0.0006,0.005,cx,cy,F-0.0055,BATC.pin,12); }      // TV: conductor exterior i pin central
     else { ring(0.0042,0.0021,0.006,cx,cy,F-0.0015,BATC.cni); cyl(0.0021,0.0004,cx,cy,F-0.0075,BATC.hole,16); cyl(0.0005,0.004,cx,cy,F-0.0058,BATC.pin,12); }   // SAT: rosca F i contacte
     port(cx,cy,F,male?'tv':'sat'); };
+  if(t==='rtv'){ to=LC.A;                                                                // caràtula Televes 5440: anell en relleu a cada boca i cargol central
+    for(const [x,y] of CX) ring(0.0079,0.0065,0.0009,x,y,F+0.0007,BATC.bezel);
+    cyl(0.0033,0.0012,0,0,F+0.0004,BATC.ni); for(const [w,h] of [[0.0042,0.0007],[0.0007,0.0042]]) add(new THREE.BoxGeometry(w,h,0.0002),0,0,F+0.00105,BATC.strip); to=LC.B; }
   let fo=null;
   if(t==='dat'){ for(const x of (dbl?[-0.0105,0.0105]:[0])) jack(x,0); }
   else if(CX.length){ for(const [x,y,male] of CX) coax(x,y,male); }
@@ -1138,39 +1146,31 @@ function batPlate(el,t,dbl,C,N){
     add(rrectGeo(0.022,0.02,0.0025,0.002,0.0004),0,0,F+0.00125,BATC.bezel);
     shape([[-8.25,-5.9],[8.25,-5.9],[8.25,5.9],[2,5.9],[2,7.4],[-2,7.4],[-2,5.9],[-8.25,5.9]],0.0003,0,0,F+0.0025,BATC.hole);
     fo=new THREE.Vector3(0,0,F+0.0028+0.0032).applyMatrix4(Mw); }                        // la brida (3,2 mm) recolza a l'allotjament
-  const m=ictMesh(mergeParts(parts),0xFFFFFF,el,{std:{roughness:0.45,metalness:0,vertexColors:true}});
+  const n0=G.meshes.length, labels=[], m=ictMesh(mergeParts(parts),0xFFFFFF,el,{std:{roughness:0.45,metalness:0,vertexColors:true}});
   addProxy(m,new THREE.BoxGeometry(0.14,0.14,0.08).applyMatrix4(T(0,0,F)));
   /* serigrafia: text sobre fons transparent (pren el to de la placa) */
   const lbl=(txt,x,y,w,h,fs)=>{ const pos=new THREE.Vector3(x,y,F+0.0002).applyMatrix4(Mw), pw=Math.round(w/h*64);
     const tx=_texCache['bat:'+txt] ||= canvasTex(pw*4,256,g=>{ g.fillStyle='#2A2A2A'; g.textAlign='center'; g.textBaseline='middle'; g.font=`500 ${fs}px Arial, sans-serif`; g.fillText(txt,pw*2,132); });
-    rPlane(el,w,h,pos,N,tx,{opacity:0.999}); };
-  if(t==='rtv'){ lbl('TV',-0.0165,0.0115,0.012,0.0055,200); lbl('SAT',0.0165,0.0115,0.012,0.0055,200); }
+    labels.push([tx,x,y,w,h]); rPlane(el,w,h,pos,N,tx,{opacity:0.999}); };
+  if(t==='rtv'){ lbl('TV/R',-0.015,0.014,0.014,0.0050,200); lbl('SAT',0.015,0.014,0.014,0.0050,200); }
   if(t==='fo') lbl('FO  ⚠ Làser',0,0.0215,0.04,0.0075,150);
+  openBat(el,t,dbl,Mw,LC,G.meshes.slice(n0),ends,labels);
   return fo;
 }
 function buildInterior(u){
   const y=yb(u.f), U=u.id, X=x=>mx(u,x), Z=z=>mz(u,z), sz=SZ(u), XB=x=>X(x-HAB.db+HAB.sx), ZS=z=>Z(z+HAB.sz), XP=x=>X(x+HAB.px), DI=distOf(u);   // XB, ZS: equips de la sala; XP: ordinador
   /* PAU i elements dins del RTR */
-  /* PAU + repartidor de RTV (Televes 519534): entrada ← cable 1 (blanc), entrada carregada ← cable 2 (negre, en reserva),
+  /* PAU + repartidor de RTV (Televes 519534, 519535 o 519536): entrada ← cable 1 (blanc), entrada carregada ← cable 2 (negre, en reserva),
      4 sortides → preses. Les sortides s'assignen d'esquerra a dreta (coordenades lògiques) a cuina, sala, dormitori 2 i 1. */
   const SZV=V(0,0,sz);
   const P0=`pau_rtv_${U}`, PR=pauRtvPos(u);
-  if(pauRtvD(u)!==PRD){                                                                                                     // 5 o 6 sortides: cos de zamak amb orelles
-    const T=pauRtvD(u), n=presesOf(u).filter(p=>p.t==='rtv').length, w=PRW[n], cx=(T.in+T.inc)/2, at=(x,yy,z)=>V(PR.PO.x+(cx+x)*sz,PR.PO.y+yy,PR.PO.z+sz*z), parts=[], ZK=0xC2C6C9;
-    const add=(g,p,c=ZK)=>parts.push([g,new THREE.Matrix4().makeTranslation(p.x,p.y,p.z),c]);
-    add(rrectGeo(w,0.0263,0.018,0.003,0.0012),at(0,0,0.009)); for(const e of [-1,1]) add(rrectGeo(0.014,0.018,0.006,0.0045,0.0008),at(e*(w/2-0.010),0.020,0.003));
-    for(const e of [-1,1]) add(new THREE.CylinderGeometry(0.0034,0.0034,0.0015,16).rotateX(Math.PI/2),at(e*(w/2-0.010),0.022,0.0064),0x8E9499);
-    addProxy(ictMesh(mergeParts(parts),0xFFFFFF,P0,{std:{roughness:0.42,metalness:0.55,vertexColors:true}}),new THREE.BoxGeometry(w+0.03,0.10,0.05).translate(at(0,0,0).x,PR.PO.y-0.01,PR.PO.z+sz*0.02));
-    const tx=_texCache['pau'+n] ||= canvasTex(1024,128,(g,W2)=>{ const k=W2/(w-0.01), X2=x=>(x-cx)*k+W2/2; g.fillStyle='#33373B'; g.textAlign='left'; g.font='600 30px Arial, sans-serif'; g.fillText(`PAU REPART ${n}D   5-2400 MHz   ${PAURTV[n].db}`,150,42);
-      g.textAlign='center'; g.font='700 40px Arial, sans-serif'; for(const [q,x] of Object.entries(T)) g.fillText(q==='in'?'↑':q==='inc'?'Ω':'↓',X2(x),108); });
-    rPlane(P0,w-0.01,0.0213,at(0,0,0.0183),SZV,tx,{opacity:0.999});
-    for(const k of Object.keys(T)) fFemale(P0,PR.at(k).add(V(0,0.0145,0)),V(0,-1,0));
-  } else if(MODELS.pauRtv.scene){
-    const ms=placeModel('pauRtv',P0,PR.PO.x,PR.PO.y,PR.PO.z,{},PR.rot);
-    addProxy(ms[0],new THREE.BoxGeometry(0.14,0.10,0.05).translate(PR.PO.x,PR.PO.y-0.01,PR.PO.z+sz*0.02));                  // zona de selecció
+  const PK=pauRtvK(u), PW=PK==='pauRtv'?0.109:0.176;
+  if(MODELS[PK].scene){
+    const ms=placeModel(PK,P0,PR.PO.x,PR.PO.y,PR.PO.z,{},PR.rot);
+    addProxy(ms[0],new THREE.BoxGeometry(PW+0.03,0.10,0.05).translate(PR.PO.x,PR.PO.y-0.01,PR.PO.z+sz*0.02));                  // zona de selecció
   } else {
-    iBox(P0,0.109,0.0263,0.018,PR.PO.x,PR.PO.y,PR.PO.z+sz*0.009,0xC2C6C9);                                                  // reserva: cos de 109 × 54 × 18 mm
-    for(const n of Object.keys(PRD)){ const b=PR.at(n).add(V(0,0.0145,0)); fFemale(P0,b,V(0,-1,0)); }
+    iBox(P0,PW,0.0263,0.018,PR.PO.x,PR.PO.y,PR.PO.z+sz*0.009,0xC2C6C9);                                                       // reserva: cos de 109 (o 176) × 54 × 18 mm
+    for(const n of Object.keys(pauRtvD(u))){ const b=PR.at(n).add(V(0,0.0145,0)); fFemale(P0,b,V(0,-1,0)); }
   }
   const pPlug=(el,n)=>coaxPlug(el,PR.at(n).add(V(0,0.004,0)),V(0,-1,0));
   pPlug(`xs_rtv_${U}`,'in'); pPlug(`xs_rtv_${U}`,'inc');                                     // connectors F dels cables de dispersió
@@ -1181,13 +1181,7 @@ function buildInterior(u){
      Sortides SC/APC per la base (1 i 2 davant, 3 i 4 darrere); porta els 2 adaptadors de sèrie a les sortides 1 i 2.
      La sortida 1 cau sempre a X(-3.16), sigui quina sigui l'orientació de l'habitatge. */
   const PF=`pau_fo_${U}`, {PO,rot:PFR,side:PSIDE,at:pfAt}=pauFoPos(u);
-  if(MODELS.pauFo.scene){
-    const ms=placeModel('pauFo',PF,PO.x,PO.y,PO.z,{},PFR);
-    addProxy(ms[0],new THREE.BoxGeometry(0.15,0.13,0.05).translate(PO.x,PO.y,PO.z+sz*0.02));                  // zona de selecció
-  } else {
-    iBox(PF,0.119,0.0936,0.033,PO.x,PO.y,PO.z+sz*0.0165,0xF4F4F0);
-    rPlane(PF,0.08,0.0243,V(PO.x,PO.y-0.0123,PO.z+sz*0.0335),SZV,textTex(['PAU FIBRA ÒPTICA','1   2   3   4'],{w:400,h:120,fs:[40,34],bold:[true],bg:'#1A1A1B',fg:'#FFFFFF'}),{});
-  }
+  openPauFo(u,PF,PO,PFR,PSIDE.x*(xsFoSide(u,pfAt)));   // base, tapa practicable i interior (js/interiors.js)
   const sc1=pfAt('sc1'), sc2=pfAt('sc2');
   const PF_TAIL=scPlug(`xi_fo_${U}`,scAdapter(PF,sc1,UP,PSIDE,true),V(0,-1,0),PSIDE);      // sortida 1 → fibra interior cap a la sala
   scAdapter(PF,sc2,UP,PSIDE,false);                                                            // sortida 2: en reserva, amb la tapa tancada
@@ -1207,19 +1201,8 @@ function buildInterior(u){
   let PAU_PATCH, FO_BAT;
   /* PAU de parells: roseta doble RJ45 de superfície (línia 1 i línia 2) a la paret del fons del RTR, amb les boques cap avall */
   {
-    const el=`pau_pt_${U}`, rx=X(-2.86), ry=y+1.72, W=0.07, H=0.07, hb=(H-0.008)/2, zb=-4.722, zm=Z(zb+0.021), zf=zb+0.036;
-    const base=ictMesh(rrectGeo(W+0.002,H+0.002,0.006,0.006,0.002),0xE9E9E3,el,{std:{roughness:0.55,metalness:0}}); base.position.set(rx,ry,Z(zb+0.003));
-    const body=ictMesh(rrectGeo(W-0.008,H-0.008,0.03,0.008,0.004),0xF4F4F0,el,{std:{roughness:0.5,metalness:0}}); body.position.set(rx,ry,zm);
-    addProxy(body,new THREE.BoxGeometry(0.12,0.12,0.08));
-    /* finestra de l'etiqueta, marques de la tapa, boques RJ45 i contactes fusionats en una sola malla */
-    const rp=[], rAdd=(w,h,d,px,py,pz,col)=>rp.push([new THREE.BoxGeometry(w,h,d),new THREE.Matrix4().makeTranslation(px,py,pz),col]);
-    rAdd(0.042,0.011,0.002,rx,ry+0.019,Z(zf),0xE4E4DE);
-    rAdd(0.022,0.008,0.0015,rx,ry+0.002,Z(zf),0xE4E4DE);
-    for(const dx of [-0.017,0.017]){ const jx=X(-2.86+dx);
-      rAdd(0.01,0.005,0.0015,jx,ry-0.013,Z(zf),0xE4E4DE);
-      rAdd(0.016,0.008,0.014,jx,ry-hb+0.0035,zm,0x1E2022);
-      for(let k=0;k<8;k++) rAdd(0.0008,0.0008,0.006,jx-0.0049+k*0.0014,ry-hb+0.0005,zm,0xC9A13A); }
-    ictMesh(mergeParts(rp),0xFFFFFF,el,{std:{roughness:0.5,metalness:0.1,vertexColors:true}});
+    const el=`pau_pt_${U}`, rx=X(-2.86), ry=y+1.72, H=0.07, hb=(H-0.008)/2, zb=-4.722, zm=Z(zb+0.021);
+    openPauPt(u,el,rx,ry,Z(zb),sz<0?Math.PI:0,(X(-2.877)>rx?1:-1)*sz);   // base, tapa practicable i borns (js/interiors.js)
     /* connector RJ45 a la línia 1 i cable fins al multiplexor passiu */
     const j1=X(-2.877);
     PAU_PATCH=rj45(el,V(j1,ry-hb+0.010,zm),V(0,1,0),SZV.clone());
@@ -1257,7 +1240,7 @@ function buildInterior(u){
     regBox(`rconf_${U}`,0.3,0.3,0.08,X((a+b)/2),y+0.35,Z(zc),0x8D9AA8,0xB7C1CC,sz); }
   DI.CXR.forEach(({k})=>{
     const q=DI.PPOS[k], xt=X(q.x), qz=Z(q.z-q.dir*CX.rec), dir=q.dir*sz;
-    const p=presesOf(u).find(o=>o.k===k), T=PTYPE[p.t], pid=`${k}_${U}`;
+    const p=presesOf(u).find(o=>o.k===k), T=PTYPE[p.t], pid=`${k}_${U}`, ends=[];   // ends: on acaba cada cable dins del registre de presa
     if(p.t==='rtv'||p.t==='tba') buildCoaxBranch(u,k,p.t==='rtv'?RTVTAIL[k]:TBATAIL[k],p.t==='rtv'?`pau_rtv_${U}`:`div_tba_${U}`,T);
     else {
       const rt=buildBranchTube(u,k,T), from=p.t==='fo'?`pau_fo_${U}`:`pau_pt_${U}`, el2=`${T.net}_${U}`;
@@ -1270,16 +1253,17 @@ function buildInterior(u){
         else { const pl=rj45(el2,V(X(PATCHED[key]??DI.free[key]),CPY-0.002,CPZ),V(0,1,0),SZV.clone());   // a l'empalmament del latiguillo o connector lliure
           src=[pl,[pl[0],pl[1]-0.035,pl[2]]]; }
         /* avança fins a la fila del seu tub, hi baixa i surt pel lateral del RTR */
-        const S0=src[src.length-1], [,my,mz0]=sh[0], se=sh[sh.length-1];
+        const S0=src[src.length-1], [,my,mz0]=sh[0], se=sh[sh.length-1]; ends.push([se[0],se[1]-0.03,se[2]]);
         cable(`xi_${k}${ab}_${U}`, el2, [...src.slice(0,-1),...(MUXOUT[key]?[S0,[S0[0],S0[1],mz0]]:rowShift(S0,mz0,CBL.cat6.rb,0.015)),[S0[0],my,mz0],...sh.slice(1),[se[0],se[1]-0.03,se[2]]],
           {tram:'int',tech:T.tech,svc:T.svc, from, to:`bat_${pid}`, via:`ci_${U}`}).userData.branch=pid;
       }
     }
     /* registre de presa (caixa) i BAT (placa frontal) */
-    iBox(`rp_${pid}`,RPW,RPW,0.08,xt,y+0.35,qz-dir*0.004,0x8D9AA8);   // encastada, 4 mm endins perquè només es vegi la placa
+    { const M=new THREE.Matrix4().makeRotationY(dir<0?Math.PI:0).setPosition(xt,y+0.35,qz);   // encastada, 4 mm endins perquè només es vegi la placa
+      const m=partsMesh(`rp_${pid}`,boxShell(RPW,RPW,-0.044,0.036,0.005,0x8D9AA8).map(([g,q,c])=>[g,M.clone().multiply(q),c]),{pick:true}); addProxy(m,new THREE.BoxGeometry(0.26,0.26,0.2).translate(xt,y+0.35,qz-dir*0.004)); }
     /* BAT: placa frontal de 80 × 80 mm a mida real (els connectors mascles hi encaixen) */
     { const N = V(0,0,dir), C = V(xt,y+0.35,qz);
-      const fo = batPlate(`bat_${pid}`,p.t,!!p.dbl,C,N);
+      const fo = batPlate(`bat_${pid}`,p.t,!!p.dbl,C,N,ends);
       if(fo){ const S = V(1,0,0);
         /* adaptador SC/APC simplex a mida real al centre de la roseta; el latiguillo de l'ONT hi va endollat */
         FO_BAT=scPlug(`ont_${U}`,scAdapter(`bat_${pid}`,fo,N.clone().negate(),S,true),N,S); } }
@@ -1301,21 +1285,16 @@ function buildInterior(u){
   /* ONT i encaminador: totes les connexions són al panell posterior, de cara a la paret. L'ONT queda sobre la presa òptica i
      l'encaminador sobre la BAT doble, i els latiguillos baixen per la ranura entre el prestatge i la paret sense creuar-se.
      Boques en coordenades de la disposició A (x) i alçada sobre el prestatge; ONTZ i ROUZ: cara posterior. */
-  const SHY=y+0.97, ONTX=-5.80, ONTZ=-1.6425, ROUX=-6.16, ROUZ=-1.65, RJD=0.013;
-  const OP={fo:[-5.79,0.045], lan:[-5.88,0.045]}, RP={wan:[-6.06,0.026], lan:[-6.24,-6.215,-6.19,-6.165].map(x=>[x,0.026])};
+  const SHY=y+0.97, ONTX=-5.85, ONTZ=-1.6425, ROUX=-6.16, ROUZ=-1.65, RJD=0.013;
+  const OP={fo:[ONTX+0.04725,0.0132], lan:[ONTX,0.0132]}, RP={wan:[-6.06,0.026], lan:[-6.24,-6.215,-6.19,-6.165].map(x=>[x,0.026])};
   const jackBack=(box,cx,[x,h],zb,frame)=>{ const lx=(XB(x)-XB(cx))*sz;                         // boca RJ45 al panell posterior
     box(0.0165,0.0145,0.0012,lx,h,zb-0.0004,frame); box(0.0125,0.0095,0.0014,lx,h,zb-0.0006,0x0E0F10); box(0.009,0.0012,0.0016,lx,h-0.0036,zb-0.0006,0xD9B44A); };
-  /* ONT: xassís blanc arrodonit, base de peu, franja de ventilació i 4 LED d'estat */
-  devBuild(`ont_${U}`,devM(XB(ONTX),SHY,ZS(-1.60)),({box,rr})=>{
-    rr(0.24,0.18,0.085,0.012,0.004,0,0.10,0,0xF4F5F7);
-    box(0.20,0.014,0.095,0,0.007,0,0xDCDFE4);
-    box(0.22,0.005,0.088,0,0.165,0,0xE2E5EA);
-    box(0.09,0.016,0.003,-0.04,0.135,0.043,0xE6E9EE);
-    for(let i=0;i<4;i++) box(0.008,0.005,0.004,-0.068+i*0.018,0.135,0.044,i===2?0x2783DE:0x2E9E5B);
-    box(0.17,0.032,0.001,0,0.045,-0.0425,0xD3D7DD);                                             // panell de connexions posterior
-    jackBack(box,ONTX,OP.lan,-0.043,0xEDEDE9);
-    for(let i=0;i<9;i++) box(0.12,0.003,0.001,0,0.09+i*0.009,-0.0425,0xC4C9D0);                 // reixeta posterior
-  },[[0.26,0.22,0.14,0,0.10,0]]);
+  /* ONT (Televes 769507, 143 × 107 × 34 mm, sense logotip): alimentació, LAN al centre i PON al costat contrari de l'encaminador. A la
+     meitat dels habitatges el model es reflecteix perquè els latiguillos hi facin el mateix camí sense creuar-se. */
+  if(MODELS.ont.scene){ const ms=placeModel('ont',`ont_${U}`,XB(ONTX),SHY,ZS(ONTZ-0.003),{},sz<0?Math.PI:0,(XB(1)-XB(0))*sz>0);
+    addProxy(ms[0],new THREE.BoxGeometry(0.16,0.07,0.14).translate(XB(ONTX),SHY+0.02,ZS(ONTZ+0.054))); }
+  else devBuild(`ont_${U}`,devM(XB(ONTX),SHY,ZS(ONTZ+0.0535)),({box,rr})=>{ rr(0.143,0.034,0.107,0.006,0.002,0,0.017,0,0x1F2124);
+    jackBack(box,ONTX,OP.lan,-0.0535,0x55585B); for(let i=0;i<5;i++) box(0.003,0.001,0.003,-0.02+i*0.01,0.0345,0.045,i<3?0x2BA84A:0x55585B); },[[0.16,0.07,0.14,0,0.02,0]]);
   /* Encaminador Wi-Fi: cos fosc bisellat, frontal inclinat amb LEDs, 3 antenes articulades i, al darrere, 1 WAN i 4 LAN */
   devBuild(`router_${U}`,devM(XB(ROUX),SHY,ZS(ROUZ+0.09)),({box,rr,cyl})=>{
     rr(0.28,0.052,0.18,0.01,0.004,0,0.032,0,0x2A2F36);
@@ -1331,11 +1310,11 @@ function buildInterior(u){
   const BACK=V(0,0,-sz), backPlug=(el,[x,h],zb)=>rj45(el,V(XB(x),SHY+h,ZS(zb+RJD)),V(0,0,sz),UP);   // mascle endollat al panell posterior
   const softTo=(key,el,pts,t0,t1,o)=>cable(key,el,pts,Object.assign({tram:'usr',soft:[t0,t1]},o)), IN=[0,0,sz], OUT=[0,0,-sz];   // IN: cap a la sala; OUT: cap a la paret
   /* latiguillo SC/APC: surt de la presa òptica, puja per la ranura del prestatge i entra al port òptic del darrere de l'ONT */
-  { const mate=scAdapter(`ont_${U}`,V(XB(OP.fo[0]),SHY+OP.fo[1],ZS(ONTZ-0.0032)),V(0,0,sz),V(1,0,0),true), ot=scPlug(`ont_${U}`,mate,BACK,V(1,0,0)), b=FO_BAT;
+  { const mate=V(XB(OP.fo[0]),SHY+OP.fo[1],ZS(ONTZ+0.0095)), ot=scPlug(`ont_${U}`,mate,BACK,V(1,0,0)), b=FO_BAT;
     softTo(`patch_fo_${U}`,`ont_${U}`,[b,[b[0],y+0.42,ZS(-1.664)],[XB(-5.875),y+0.67,ZS(-1.70)],[XB(-5.80),y+0.92,ZS(-1.722)],ot],IN,IN,{tech:'fo',svc:'fo', from:`bat_fo_sala_${U}`, to:`ont_${U}`}); }
   /* latiguillo Ethernet ONT → WAN de l'encaminador: fa una U per darrere dels dos equips */
   { const a=backPlug(`router_${U}`,OP.lan,ONTZ), b=backPlug(`router_${U}`,RP.wan,ROUZ);
-    softTo(`patch_eth_${U}`,`router_${U}`,[a,[XB(-5.925),SHY+0.025,ZS(-1.722)],[XB(-6.015),SHY+0.013,ZS(-1.724)],b],OUT,IN,{tech:'pt',svc:'fo', from:`ont_${U}`, to:`router_${U}`}); }
+    softTo(`patch_eth_${U}`,`router_${U}`,[a,[XB(-5.90),SHY+0.018,ZS(-1.722)],[XB(-6.0),SHY+0.020,ZS(-1.724)],b],OUT,IN,{tech:'pt',svc:'fo', from:`ont_${U}`, to:`router_${U}`}); }
   /* latiguillos endollats a les boques de les BAT (la més propera al recorregut original) */
   const near=(el,x,t)=>BATP[el].filter(q=>q.t===t).sort((a,b)=>Math.abs(a.p.x-x)-Math.abs(b.p.x-x))[0];
   const plugRJ=(el,q)=>V(...rj45(el,q.p,q.n.clone().negate(),V(0,-1,0))).addScaledVector(q.n,-0.006).toArray();   // el cable comença 6 mm dins del caputxó
@@ -2370,6 +2349,8 @@ function buildStaticUI(){
     <li>Mescladors Televes 740710 (TERR + SAT A + SAT B → OUT A i OUT B) i 745210 (MATV + FI → 1 sortida). <a href="https://www.televes.com/es/740710-mezclador-de-se-al-terrestre-y-2-satelites-3-entradas-matv-fi-fi.html" target="_blank" rel="noopener">televes.com</a></li>
     <li>Televes filtre LTE/5G 403201, càrregues 4061 (amb bloqueig de CC) i 4058, adaptador F‑F 4173, connector F roscat 417101 (perfil del plànol CAD07190354 i fotos de referència), cables T100 (exterior PE negre i interior PVC blanc). <a href="https://www.televes.com" target="_blank" rel="noopener">televes.com</a></li>
     <li>Recinte (porta, safata, alimentació elèctrica, il·luminació, ventilació, placa i anell de terra): RD 346/2011, annex III, apartats 5.5 i 7.1. El model en fa una representació orientativa; no n'acredita el compliment.</li></ul>
+   <h3>Fonts dels models d'antenes, ONT i registres</h3><ul class="small">
+    <li>Televes: antena UHF 149921, antena DAB 1050, antena FM 1201, parabòlica 793102, LNB 747802, Torre 180 (3031, 3032 i 3038), ONT 769507, regleta 2172, caixa de segregació 231301 i PAU 519535 i 519536. <a href="https://www.televes.com" target="_blank" rel="noopener">televes.com</a></li></ul>
    <h3>L'edifici del model</h3><p class="small">Edifici plurifamiliar entre mitgeres amb nucli central d'escala i ascensor: soterrani d'aparcament (18 places, rampa de vehicles, trasters i vestíbul d'independència), planta baixa (vestíbul, local de serveis, RITI, tres locals comercials i oficines), ${NUMF[NF]} plantes amb ${nHab('un habitatge (A)','# habitatges ('+llista(SIDES)+')')}${TERR.length?' i terrassa comunitària':''} al voltant d'un distribuïdor comú i coberta transitable amb el RITS i les antenes. Les dimensions (forjats de 3 m entre plantes, escala de dos trams amb esglaons de 17 × 28 cm, portes de 0,9 m, cabina d'ascensor d'uns 1,4 × 1,9 m) són plausibles però <b>no constitueixen un projecte arquitectònic</b> ni acrediten el compliment del CTE (DB-SUA, DB-SI) ni de la normativa d'accessibilitat.</p>
    <ul class="small"><li>Tipologies generals d'habitatge plurifamiliar amb nucli central i distribuïdor (manuals de projecte i exemples docents d'arquitectura); dimensions d'escales i passos de referència del CTE DB-SUA 1 (consulta orientativa). <a href="https://www.codigotecnico.org" target="_blank" rel="noopener">codigotecnico.org</a></li></ul>
 `}
@@ -2412,7 +2393,7 @@ function bindEvents(){
     if(a.dataset.act==='conn') showConnections(id);
     if(a.dataset.act==='desel') select(null);
     if(a.dataset.act==='cto') ctoView(a.dataset.cto);
-    if(a.dataset.act==='open'){ const oid=EL[id].openOf||id; setOpen(oid,!isOpen(oid)); applyVisibility(); renderInfo(); announce(`${EL[oid].name}: ${isOpen(oid)?'obert':'tancat'}.`); }
+    if(a.dataset.act==='open'){ const oid=EL[id].openOf||id, v=!isOpen(oid); if(v) for(const l of LEAF_OF[oid]||[]) if(l.needs && !isOpen(l.needs)) setOpen(l.needs,true); setOpen(oid,v); applyVisibility(); renderInfo(); announce(`${EL[oid].name}: ${isOpen(oid)?'obert':'tancat'}.`); }
     if(a.dataset.act==='opencanal'){ S.openCanal.has(id)?S.openCanal.delete(id):S.openCanal.add(id); applyMaterials(); renderInfo(); }
   });
   $('#infoPanel').addEventListener('change',e=>{
@@ -2551,9 +2532,9 @@ function cullBegin(){
   for(const g of LEAFP) if(g.ms[0].visible && g.leaves.every(l=>l.cur<0.001)){ for(const m of g.ms){ m.visible=false; HID.push(m); } for(const m of g.px){ m.visible=true; m.castShadow=g.ms[0].castShadow; } }
   if(!OCC.cs) occBoxes(); occAssign();
   for(const c of OCC.cs) if(occClosed(c)) for(const m of c.items) if(m.visible){ m.visible=false; HID.push(m); }
-  /* interior de les CTO amb la tapa tancada */
+  /* interior de les CTO i dels equips practicables amb la tapa tancada (solo: versió fusionada, només tancada) */
   const shut=l=>l.cur<0.001 && l.shell.visible && l.shell.material.opacity>=1, hide=a=>{ for(const m of a) if(m.visible){ m.visible=false; HID.push(m); } };
-  for(const l of LEAVES) if(l.inner && shut(l)){ hide(l.inner); if(l.shared && shut(l.mate)) hide(l.shared); }
+  for(const l of LEAVES) if(l.inner && !shut(l)){ if(l.solo) hide(l.solo); } else if(l.inner){ hide(l.inner); if(l.shared && shut(l.mate)) hide(l.shared); }
   scene.updateMatrixWorld();   // el renderer no ho torna a fer (matrixWorldAutoUpdate=false)
   const cp=camera.position, k=(VIEW_H||renderer.domElement.clientHeight)/2/Math.tan(camera.fov*Math.PI/360), sel=S.selected;
   for(let i=0;i<SMALL_MESHES.length;i++){
@@ -2997,7 +2978,7 @@ function slideDoor(key,label,x,y0,z,w,h,dx,mat,flags){
   return regLeaf({key,label,piv,kind:'slide',base:x,open:dx,arch:true,flags});
 }
 /* needs: fulla que és dins d'un registre; es tanca si se'n tanca la tapa (i torna a la seva posició quan s'obre) */
-function leafOpen(l){ if(l.needs && !isOpen(l.needs)) return false; if(S.leaf.has(l.key)) return S.leaf.get(l.key); return l.of ? elOpenDefault(l.of) : false; }
+function leafOpen(l){ if(l.needs && !isOpen(l.needs)) return false; if(S.leaf.has(l.key)) return S.leaf.get(l.key); return l.of ? (l.own ? S.openOv.get(l.of)===true : elOpenDefault(l.of)) : false; }
 function leavesTick(dt){   // retorna si alguna fulla s'ha mogut
   let mv=false;
   for(const l of LEAVES){
@@ -3436,7 +3417,9 @@ function partyWall(u, y, o){ UB(u,ENVANS.xr,-2.2,y,y+ENVANS.H,-5,-4.75,AM.wall,O
 function buildPartitions(u){
   const y=yb(u.f), o={floor:u.f,unit:u.id}, B=UWB(u), e=Object.assign({exact:true},o), eg=Object.assign({noColl:true},e), t=ENVANS.t, c=ENVANS.cut;
   for(const [ax,a0,a1,m,ds] of distOf(u).W){
-    wallOps(B,ax,a0,a1,m-t,m+t,y,y+c,ds.map(d=>[...d,0,c]),AM.wallIn,e);
+    const bh=batHoles(u,[ax,a0,a1,m]);   // forats dels registres de presa, amb la cara del darrere tapada
+    wallOps(B,ax,a0,a1,m-t,m+t,y,y+c,[...ds.map(d=>[...d,0,c]),...bh.map(b=>b.slice(0,4))],AM.wallIn,e);
+    for(const [p,q,h0,h1,d] of bh) B(p,q,y+h0,y+h1,d>0?m-t:m+0.036,d>0?m-0.036:m+t,AM.wallIn,eg);
     const ops=ds.map(d=>[...d,0,ENVANS.door-c]); if(ax==='z'&&m===ENVANS.xm) ops.push([CXG.a0,CXG.a1,CXP[0].y0-c,CXP[2].y1-c]);
     wallOps(B,ax,a0,a1,m-t,m+t,y+c,y+ENVANS.H,ops,AM.ghost,eg);
   }
@@ -4805,11 +4788,14 @@ function ritsAction(a){
 /* =====================================================================
    SISTEMA DE CAPTACIÓ A LA COBERTA
    Torre triangular de gelosia (6 m), màstil, tres tirants a 120°,
-   antenes TDT, DAB i FM, parabòlica offset amb LNB i 4 coaxials.
+   antenes TDT, DAB i FM, parabòlica offset amb LNB i 5 coaxials.
    La geometria repetitiva es fusiona en poques malles (lleugera).
    ===================================================================== */
-const ANT={TX:-4.6, TZ:-3.5, Y0:15.0, Y1:21.0, RL:0.17, yT:24.55, yD:22.95, yF:21.50, RG:2.8,
-  dish:{az:240, dist:0.405, y:16.0, rad:0.40, depth:0.07, tilt:15, elev:40}, info:{}, cab:{}};
+const ANT={TX:-4.6, TZ:-3.5, Y0:15.0, Y1:21.0, RL:0.104, RM:0.0225, yG:19.88, yT:24.80, yD:22.95, yF:21.45, RG:2.8,
+  dish:{az:240, stub:0.235, y:16.0}, info:{}, cab:{}};
+/* punts dels models (x, y amunt, z cap endavant) per si no es poden carregar */
+const ANTP={antUhf:{f:[0.045,-0.072,0.338]}, antDab:{f:[0.057,-0.048,0.278]}, antFm:{f:[0.045,-0.058,0.104]}, lnb:{f1:[0,-0.0835,-0.076], f2:[0,-0.0835,-0.1035]},
+  parab:{centre:[0,0,0.132], focus:[0,-0.109,0.622], brac0:[0,-0.292,0.244], brac1:[0,-0.179,0.651]}};
 const ANT_GALV=0xB7BDC2, ANT_ALU=0xD5D9DC, ANT_OR=0xF07A1A, ANT_GUY=0xD3D7DA, ANT_YEL=0xF2C230;
 const agV = p => Array.isArray(p) ? V(...p) : p;
 function agSeg(a,b,r,seg=6){ a=agV(a); b=agV(b); const d=b.clone().sub(a), L=d.length();
@@ -4839,44 +4825,42 @@ const legP = (a,y) => V(ANT.TX,y,ANT.TZ).addScaledVector(azv(a),ANT.RL);
 function agTie(list, c, axis, r){ const g=new THREE.CylinderGeometry(r,r,0.010,14,1,true); g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(UP,axis.clone().normalize())); g.translate(c.x,c.y,c.z); list.push(g); }
 
 function buildAntennas(){
-  const {TX,TZ,Y0,Y1}=ANT, T0=V(TX,Y0,TZ), LEGS=[60,180,300];
-  /* ---------------- TORRE TRIANGULAR DE GELOSIA ---------------- */
-  const tw=[], tb=[];
-  for(const a of LEGS) tw.push(tSeg('torre',legP(a,Y0+0.014),legP(a,Y1-0.012),0.014,8));
-  const ys=[]; for(let y=15.10;y<20.65;y+=0.5) ys.push(+y.toFixed(3)); ys.push(20.985);
+  const {TX,TZ,Y0,Y1,RL,RM,yG}=ANT, LEGS=[60,180,300], RN=RM+0.014, BX=TX+0.075;
+  /* ---------------- TORRE TRIANGULAR DE GELOSIA ----------------
+     Televes Torre 180 (180 mm entre muntants de Ø20 mm): tram intermedi de 3 m (3031) i tram superior de 3 m (3032, plànol CAD02230046),
+     que s'estreny a 0,65 m del capdamunt per agafar el màstil; base 3038 i placa de vents 3058. */
+  const tw=[], tb=[], y1=20.345, y2=20.64, legN=(a,y)=>V(TX,y,TZ).addScaledVector(azv(a),RN);
+  const tri=(rad,ya,yb2)=>{ const g=new THREE.CylinderGeometry(rad,rad,yb2-ya,3,1,false,Math.PI/6); g.translate(TX,(ya+yb2)/2,TZ); return g; };
+  for(const a of LEGS){ tw.push(tSeg('torre',legP(a,Y0+0.012),legP(a,y1),0.010,8),tSeg('torre',legP(a,y1),legN(a,y2),0.010,8),tSeg('torre',legN(a,y2),legN(a,Y1),0.010,8));
+    tw.push(tSeg('torre',legP(a,17.95),legP(a,18.05),0.0135,8),tSeg('torre',legP(a,17.93),legP(a,17.95),0.0165,6)); }      // unió dels dos trams
+  const ys=[]; for(let y=15.10;y<20.25;y+=0.30) ys.push(+y.toFixed(3));
   const faces=[[60,180],[180,300],[300,60]];
-  ys.forEach((y,k)=>{ for(const [a,b] of faces){ tw.push(tSeg('torre',legP(a,y),legP(b,y),0.0065,5));
-      if(k<ys.length-1){ const y2=ys[k+1]; tw.push(k%2 ? agSeg(legP(a,y),legP(b,y2),0.0055,5) : agSeg(legP(b,y),legP(a,y2),0.0055,5)); } } });
-  // unions de tram cada metre (manegots als muntants)
-  for(let y=16.0;y<21;y+=1) for(const a of LEGS) tw.push(tSeg('torre',legP(a,y-0.04),legP(a,y+0.04),0.018,8));
-  // placa base, cartel·les i perns d'ancoratge
-  tb.push(agBox([TX,Y0+0.007,TZ],0.56,0.014,0.56));
-  for(const a of LEGS){ const p=legP(a,Y0+0.05); const q=new THREE.Quaternion().setFromAxisAngle(UP,-a*Math.PI/180);
-    tb.push(agBox(p.clone().addScaledVector(azv(a),0.03),0.07,0.07,0.008,q)); }
-  for(const [dx,dz] of [[-0.23,-0.23],[0.23,-0.23],[-0.23,0.23],[0.23,0.23]]){ tb.push(agSeg([TX+dx,Y0,TZ+dz],[TX+dx,Y0+0.055,TZ+dz],0.009,8)); tb.push(agSeg([TX+dx,Y0+0.014,TZ+dz],[TX+dx,Y0+0.034,TZ+dz],0.017,6)); }
-  // placa superior triangular i placa intermèdia (guia del màstil)
-  for(const [y0,y1] of [[20.986,21.0],[20.53,20.544]]){ const g=new THREE.CylinderGeometry(0.205,0.205,y1-y0,3,1,false,Math.PI/6); g.translate(TX,(y0+y1)/2,TZ); tw.push(g); }
-  // orelles d'ancoratge dels tirants a cada muntant
-  for(const a of LEGS){ const p=legP(a,20.85).addScaledVector(azv(a),0.03); const q=new THREE.Quaternion().setFromAxisAngle(UP,-a*Math.PI/180);
-    tw.push(agBox(p,0.075,0.06,0.008,q)); }
+  ys.forEach((y,k)=>{ for(const [a,b] of faces){ tw.push(tSeg('torre',legP(a,y),legP(b,y),0.004,5));
+      if(k<ys.length-1){ const yn=ys[k+1]; tw.push(k%2 ? agSeg(legP(a,y),legP(b,yn),0.004,5) : agSeg(legP(b,y),legP(a,yn),0.004,5)); } } });
+  // placa de vents i els dos collarets que agafen el màstil, amb els cargols
+  tw.push(tri(0.135,yG-0.004,yG+0.004));
+  for(const y of [20.71,20.96]){ tw.push(tri(RN+0.026,y-0.012,y+0.012)); for(const a of LEGS) tw.push(agSeg(V(TX,y,TZ).addScaledVector(azv(a+60),0.024),V(TX,y,TZ).addScaledVector(azv(a+60),0.050),0.005,6)); }
+  // base triangular, peus dels muntants i perns d'ancoratge
+  tb.push(tri(0.195,Y0,Y0+0.010));
+  for(const a of LEGS){ const p=legP(a,0), q=V(TX,0,TZ).addScaledVector(azv(a),0.153);
+    tb.push(agSeg([p.x,Y0+0.010,p.z],[p.x,Y0+0.055,p.z],0.0165,16),agSeg([p.x,Y0+0.028,p.z],[p.x,Y0+0.048,p.z],0.019,16));
+    tb.push(agSeg([q.x,Y0,q.z],[q.x,Y0+0.040,q.z],0.006,8),agSeg([q.x,Y0+0.010,q.z],[q.x,Y0+0.021,q.z],0.011,6)); }
   const tower=agMesh('torre',tw,ANT_GALV,'galv',{pick:false});
   agMesh('torre',tb,0xA9AFB4,'galv');
-  { const pg=new THREE.CylinderGeometry(0.21,0.21,Y1-Y0,3,1,false,Math.PI/6); pg.translate(TX,(Y0+Y1)/2,TZ); addProxy(tower,pg); }
+  { const pg=new THREE.CylinderGeometry(0.15,0.15,Y1-Y0,6); pg.translate(TX,(Y0+Y1)/2,TZ); addProxy(tower,pg); }
   ANT.info.tower={base:Y0, top:Y1, legs:LEGS.map(a=>legP(a,Y0))};
-  COLL.push({x0:TX-0.28,x1:TX+0.28,y0:Y0+DYR,y1:Y1+DYR,z0:TZ-0.28,z1:TZ+0.28,mesh:tower,f:{floor:ROOF}});
+  COLL.push({x0:TX-0.2,x1:TX+0.2,y0:Y0+DYR,y1:Y1+DYR,z0:TZ-0.2,z1:TZ+0.2,mesh:tower,f:{floor:ROOF}});
 
-  /* ---------------- MÀSTIL ---------------- */
-  const mt=[tSeg('mast',[TX,20.45,TZ],[TX,24.95,TZ],0.025,18)];
-  for(const y of [20.60,20.93]) for(const s of [-1,1]) mt.push(tSeg('mast',[TX-0.035,y,TZ+s*0.028],[TX+0.035,y,TZ+s*0.028],0.005,6));   // brides en U a les plaques
-  const mm=agMesh('mastil',mt,0xC2C7CB,'galv',{pick:false});
-  rCyl('mastil',0.027,0.025,V(TX,24.962,TZ),UP,0x2B2B2B,'rubber');
-  { const pg=new THREE.CylinderGeometry(0.08,0.08,4.4,6); pg.translate(TX,22.75,TZ); addProxy(mm,pg); }
-  ANT.info.mast={y0:20.45, y1:24.975};
+  /* ---------------- MÀSTIL (Ø45 × 2 mm, Televes 3010) ---------------- */
+  const mm=agMesh('mastil',[tSeg('mast',[TX,20.66,TZ],[TX,25.10,TZ],RM,20)],0xC2C7CB,'galv',{pick:false});
+  rCyl('mastil',RM+0.002,0.025,V(TX,25.112,TZ),UP,0x2B2B2B,'rubber');
+  { const pg=new THREE.CylinderGeometry(0.08,0.08,4.3,6); pg.translate(TX,22.95,TZ); addProxy(mm,pg); }
+  ANT.info.mast={y0:20.66, y1:25.125};
 
   /* ---------------- TIRANTS (3 a 120°) ---------------- */
   const gw=[], gf=[], gy=[]; ANT.info.guys=[];
   for(const a of LEGS){
-    const d=azv(a), top=legP(a,20.85).addScaledVector(d,0.055);
+    const d=azv(a), top=legP(a,ANT.yG).addScaledVector(d,0.022);
     const A=V(TX,Y0,TZ).addScaledVector(d,ANT.RG), E=A.clone().add(V(0,0.085,0));
     const u=top.clone().sub(E).normalize(), side=V(0,1,0).cross(d).normalize();
     const q=new THREE.Quaternion().setFromAxisAngle(UP,-a*Math.PI/180);
@@ -4908,132 +4892,69 @@ function buildAntennas(){
   for(const g of ANT.info.guys) addProxy(gm,agSeg(g.bot,g.top,0.05,4));
   for(const g of ANT.info.guys) addProxy(gm,agBox([g.anchor.x,Y0+0.15,g.anchor.z],0.3,0.3,0.3));
 
-  /* ---------------- ANTENA TDT (Yagi UHF de panell) ---------------- */
-  const yT=ANT.yT, bz=TZ+0.05, ta=[], tor=[];
-  ta.push(agBox([TX-0.34,yT,bz],1.24,0.02,0.02));                        // bum principal
-  ta.push(agBox([TX-0.60,yT+0.075,bz],0.72,0.014,0.014));                // bum superior de directors
-  for(const x of [-0.25,-0.95]) ta.push(tSeg('tdt',[TX+x,yT,bz],[TX+x,yT+0.075,bz],0.004,5));
-  ta.push(agBox([TX,yT,TZ+0.033],0.09,0.09,0.012));                       // brida de màstil
-  for(const s of [-1,1]) ta.push(tSeg('tdt',[TX-0.03,yT+s*0.03,TZ-0.03],[TX-0.03,yT+s*0.03,TZ+0.03],0.005,6),tSeg('tdt',[TX+0.03,yT+s*0.03,TZ-0.03],[TX+0.03,yT+s*0.03,TZ+0.03],0.005,6),tSeg('tdt',[TX-0.03,yT+s*0.03,TZ-0.03],[TX+0.03,yT+s*0.03,TZ-0.03],0.005,6));
-  // reflector de panell: varetes horitzontals en un marc
-  const rx=TX+0.26;
-  for(const s of [-1,1]) ta.push(tSeg('tdt',[rx,yT-0.21,bz+s*0.25],[rx,yT+0.21,bz+s*0.25],0.006,6));
-  for(let k=0;k<7;k++){ const y=yT-0.20+k*(0.40/6); ta.push(tSeg('tdt',[rx+0.012,y,bz-0.25],[rx+0.012,y,bz+0.25],0.0035,5)); }
-  ta.push(tSeg('tdt',[rx,yT-0.21,bz],[rx,yT+0.21,bz],0.006,6));
-  for(const s of [-1,1]) ta.push(tSeg('tdt',[rx-0.01,yT,bz],[rx,yT+s*0.19,bz],0.004,5));
-  // directors (bum principal i superior)
-  for(let i=0;i<12;i++){ const x=TX-0.22-i*0.062, L=0.21-i*0.005; ta.push(tSeg('tdt',[x,yT,bz-L/2],[x,yT,bz+L/2],0.0032,5)); }
-  for(let i=0;i<10;i++){ const x=TX-0.28-i*0.068, L=0.17-i*0.004; ta.push(tSeg('tdt',[x,yT+0.075,bz-L/2],[x,yT+0.075,bz+L/2],0.0032,5)); }
-  // dipol plegat
-  const dx=TX-0.08;
-  for(const s of [-1,1]){ const z0=bz+s*0.045, z1=bz+s*0.125;
-    ta.push(tSeg('tdt',[dx,yT+0.012,z0],[dx,yT+0.012,z1],0.005,6)); ta.push(tSeg('tdt',[dx,yT-0.012,z0],[dx,yT-0.012,z1],0.005,6)); ta.push(tSeg('tdt',[dx,yT-0.012,z1],[dx,yT+0.012,z1],0.005,6)); }
-  tor.push(agBox([dx,yT,bz],0.10,0.07,0.09));                             // caixa de connexió taronja
-  tor.push(agBox([dx,yT+0.04,bz],0.08,0.012,0.07));
-  agMesh('antena',ta,ANT_ALU,'steel',{pick:false}); const tbm=agMesh('antena',tor,ANT_OR,'plastic');
-  addProxy(tbm,agBox([TX-0.33,yT+0.0,bz],1.3,0.46,0.52));
-  const tdtOut=fMale('antena',V(dx,yT-0.035,bz),V(0,-1,0),'antena');
-  ANT.info.tdt={yMin:yT-0.21, yMax:yT+0.21, box:V(dx,yT,bz)};
+  /* ---------------- ANTENES TERRESTRES (models glTF) ----------------
+     Origen de cada model a l'eix del màstil, a l'alçada del bum. TDT i DAB miren cap a −x; l'anella d'FM queda cap a +z. */
+  const ptOf=(k,n)=>modelPoint(k,n)||V(...ANTP[k][n]);
+  const antenna=(k,el,y,rot,px,cel,spare)=>{ const M=new THREE.Matrix4().makeRotationY(rot).setPosition(TX,y,TZ);
+    let ms=placeModel(k,el,TX,y,TZ,{},rot);
+    if(!ms.length) ms=[agMesh(el,spare.map(([a,b,rr])=>agSeg(a,b,rr,6).applyMatrix4(M)),ANT_ALU,'steel',{pick:false})];       // reserva esquemàtica
+    addProxy(ms[0],new THREE.BoxGeometry(px[0],px[1],px[2]).translate(px[3],px[4],px[5]).applyMatrix4(M));
+    return coaxPlug(cel,ptOf(k,'f').applyMatrix4(M).add(V(0,0.004,0)),V(0,-1,0)); };
+  const yT=ANT.yT, yD=ANT.yD, yF=ANT.yF;
+  const tdtOut=antenna('antUhf','antena',yT,-Math.PI/2,[0.56,0.74,1.15,0.045,0,0.51],'antena',
+    [[[0.045,0,-0.06],[0.045,0,1.0],0.01],...[-1,1].flatMap(s=>[0,0.13,0.26,0.39].map(q=>[[-0.235,s*(0.03+q*0.857),0.04+q*0.515],[0.325,s*(0.03+q*0.857),0.04+q*0.515],0.004])),...[0.3,0.4,0.52,0.64,0.76,0.88,0.99].map(z=>[[-0.035,0,z],[0.125,0,z],0.0032])]);
+  ANT.info.tdt={yMin:yT-0.377, yMax:yT+0.377};
+  const dabOut=antenna('antDab','antena_dab',yD,-Math.PI/2,[0.18,0.84,0.60,0.045,0,0.22],'antena_dab',
+    [[[0.045,0,-0.06],[0.045,0,0.5],0.01],[[0.059,-0.42,0.067],[0.059,0.42,0.067],0.004],[[0.059,-0.345,0.3],[0.059,0.345,0.3],0.009],[[0.059,-0.295,0.457],[0.059,0.295,0.457],0.004]]);
+  ANT.info.dab={yMin:yD-0.42, yMax:yD+0.42};
+  const fmOut=antenna('antFm','antena_fm',yF,0,[0.56,0.14,0.70,0.045,0,0.30],'antena_fm',
+    [[[0.045,0,-0.06],[0.045,0,0.15],0.01],...Array.from({length:24},(_,k)=>{ const p=q=>[0.045+0.245*Math.sin(q*Math.PI/12),0,0.355-0.245*Math.cos(q*Math.PI/12)]; return [p(k),p(k+1),0.005]; })]);
+  ANT.info.fm={yMin:yF-0.058, yMax:yF+0.042};
 
-  /* ---------------- ANTENA DAB (3 elements, polarització vertical) ---------------- */
-  const yD=ANT.yD, da=[], dor=[];
-  da.push(agBox([TX-0.49,yD,TZ],0.90,0.02,0.02));
-  da.push(agBox([TX-0.033,yD,TZ],0.012,0.09,0.09));
-  for(const s of [-1,1]) da.push(tSeg('dab',[TX-0.03,yD+s*0.03,TZ-0.036],[TX+0.05,yD+s*0.03,TZ-0.036],0.005,6),tSeg('dab',[TX-0.03,yD+s*0.03,TZ+0.036],[TX+0.05,yD+s*0.03,TZ+0.036],0.005,6),tSeg('dab',[TX+0.05,yD+s*0.03,TZ-0.036],[TX+0.05,yD+s*0.03,TZ+0.036],0.005,6));
-  da.push(tSeg('dab',[TX-0.30,yD-0.36,TZ],[TX-0.30,yD+0.36,TZ],0.006,6));     // reflector
-  da.push(tSeg('dab',[TX-0.88,yD-0.31,TZ],[TX-0.88,yD+0.31,TZ],0.006,6));     // director
-  const fx=TX-0.58;                                                     // dipol plegat
-  for(const s of [-1,1]){ const y0=yD+s*0.05, y1=yD+s*0.34;
-    da.push(tSeg('dab',[fx+0.02,y0,TZ],[fx+0.02,y1,TZ],0.006,6)); da.push(tSeg('dab',[fx-0.02,y0,TZ],[fx-0.02,y1,TZ],0.006,6)); da.push(tSeg('dab',[fx-0.02,y1,TZ],[fx+0.02,y1,TZ],0.006,6)); }
-  for(const x of [-0.30,-0.88]) da.push(agBox([TX+x,yD,TZ],0.03,0.035,0.03));
-  dor.push(agBox([fx,yD,TZ],0.075,0.11,0.06));
-  agMesh('antena_dab',da,ANT_ALU,'steel',{pick:false}); const dbm=agMesh('antena_dab',dor,ANT_OR,'plastic');
-  addProxy(dbm,agBox([TX-0.49,yD,TZ],0.95,0.74,0.18));
-  const dabOut=fMale('antena_dab',V(fx,yD-0.055,TZ-0.018),V(0,-1,0),'antena_dab');
-  ANT.info.dab={yMin:yD-0.36, yMax:yD+0.36};
-
-  /* ---------------- ANTENA FM (dipol circular horitzontal) ---------------- */
-  const yF=ANT.yF, fa=[], foo=[], RR=0.30, cz=TZ+0.42, gap=0.30;
-  { const g=new THREE.TorusGeometry(RR,0.0075,6,48,Math.PI*2-gap); g.rotateZ(gap/2); g.rotateX(Math.PI/2); g.rotateY(Math.PI/2); g.translate(TX,yF,cz); fa.push(g); }
-  fa.push(agBox([TX,yF,TZ+0.07],0.025,0.025,0.08));                      // braç de suport
-  fa.push(agBox([TX,yF,TZ+0.033],0.09,0.07,0.012));
-  for(const s of [-1,1]) fa.push(tSeg('fm',[TX-0.03,yF+s*0.025,TZ-0.036],[TX-0.03,yF+s*0.025,TZ+0.03],0.005,6),tSeg('fm',[TX+0.05,yF+s*0.025,TZ-0.036],[TX+0.05,yF+s*0.025,TZ+0.03],0.005,6),tSeg('fm',[TX-0.03,yF+s*0.025,TZ-0.036],[TX+0.05,yF+s*0.025,TZ-0.036],0.005,6));
-  for(const s of [-1,1]) fa.push(tSeg('fm',[TX+s*0.035,yF-0.012,cz-RR*0.93],[TX+s*0.16,yF-0.012,cz-RR*0.55],0.004,5));   // tirants del dipol
-  foo.push(agBox([TX,yF,TZ+0.125],0.105,0.06,0.065));
-  agMesh('antena_fm',fa,ANT_ALU,'steel',{pick:false}); const fbm=agMesh('antena_fm',foo,ANT_OR,'plastic');
-  addProxy(fbm,agBox([TX,yF,cz],0.66,0.14,0.70));
-  const fmOut=fMale('antena_fm',V(TX+0.03,yF-0.03,TZ+0.125),V(0,-1,0),'antena_fm');
-  ANT.info.fm={yMin:yF-0.03, yMax:yF+0.03};
-
-  /* ---------------- PARABÒLICA OFFSET + LNB ---------------- */
-  const D=ANT.dish, d=azv(D.az), Cc=V(TX,D.y,TZ).addScaledVector(d,D.dist);
-  const tl=D.tilt*Math.PI/180, el=D.elev*Math.PI/180;
-  const n=d.clone().multiplyScalar(Math.cos(tl)).add(V(0,Math.sin(tl),0));           // eix del reflector
-  const uu=V(0,Math.cos(tl),0).addScaledVector(d,-Math.sin(tl));                   // «amunt» del reflector
-  const beam=d.clone().multiplyScalar(Math.cos(el)).add(V(0,Math.sin(el),0));       // direcció del satèl·lit
-  const refl=n.clone().multiplyScalar(2*beam.dot(n)).sub(beam).normalize();          // cap al focus (LNB)
-  const Rs=(D.rad*D.rad+D.depth*D.depth)/(2*D.depth), th=Math.asin(D.rad/Rs);
-  const qd=new THREE.Quaternion().setFromUnitVectors(V(0,-1,0),n);
-  const mkCap=(off)=>{ const g=new THREE.SphereGeometry(Rs,40,8,0,Math.PI*2,0,th); g.translate(0,-Rs+off,0); g.applyQuaternion(qd); g.translate(Cc.x,Cc.y,Cc.z); return g; };
-  const dishM=agMesh('parabola',[mkCap(0)],0xEEF0F1,'paint',{pick:true}); dishM.material.side=THREE.DoubleSide;
-  const backM=agMesh('parabola',[mkCap(0.012)],0xDCDFE1,'paint',{pick:false}); backM.material.side=THREE.DoubleSide;
-  { const rim=new THREE.TorusGeometry(D.rad*0.995,0.007,6,48); rim.rotateX(Math.PI/2); rim.translate(0,-D.depth+0.006,0); rim.applyQuaternion(qd); rim.translate(Cc.x,Cc.y,Cc.z); agMesh('parabola',[rim],0xE2E5E7,'paint',{pick:false}); }
-  // suport: tub vertical separat de la torre, braços en V amb brides als muntants, suport posterior i braç de l'LNB
-  const sp=[], stub=V(TX,0,TZ).addScaledVector(d,0.235); ANT.info.stub=stub.clone();
-  sp.push(tSeg('dish',[stub.x,15.55,stub.z],[stub.x,16.42,stub.z],0.021,12));
-  for(const y of [15.70,16.25]) for(const a of [180,300]){ const L=legP(a,y); sp.push(tSeg('dish',L,[stub.x,y,stub.z],0.011,8)); sp.push(tSeg('dish',L.clone().add(V(0,-0.03,0)),L.clone().add(V(0,0.03,0)),0.021,8)); }
-  const back=Cc.clone().addScaledVector(n,-0.016);
-  sp.push(agBox(Cc.clone().addScaledVector(n,-0.016).lerp(V(stub.x,D.y,stub.z),0.5),0.05,0.05,back.distanceTo(V(stub.x,D.y,stub.z))+0.02,new THREE.Quaternion().setFromUnitVectors(V(0,0,1),back.clone().sub(V(stub.x,D.y,stub.z)).normalize())));
-  sp.push(agBox(back.clone().addScaledVector(n,-0.004),0.16,0.18,0.012,new THREE.Quaternion().setFromUnitVectors(V(0,0,1),n)));
-  for(const y of [D.y-0.045,D.y+0.045]) sp.push(tSeg('dish',[stub.x,y-0.02,stub.z],[stub.x,y+0.02,stub.z],0.028,10));
-  const A0=V(TX,15.575,TZ).addScaledVector(d,0.56);
-  sp.push(tSeg('dish',V(stub.x,15.60,stub.z),A0,0.012,8));
-  const Lf=Cc.clone().addScaledVector(refl,0.60);                                      // focus: boca del botzina de l'LNB
-  const lnbAx=refl.clone();                                                            // l'LNB mira cap al reflector (−refl)
-  const holder=Lf.clone().addScaledVector(lnbAx,0.07);
-  const lnbDown=V(0,1,0).sub(lnbAx.clone().multiplyScalar(lnbAx.y)).normalize();
-  const armEnd=holder.clone().addScaledVector(lnbDown,-0.045);
-  sp.push(tSeg('dish',A0,armEnd,0.012,8));
-  { const ring=new THREE.TorusGeometry(0.026,0.005,6,16); ring.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(V(0,0,1),lnbAx)); ring.translate(holder.x,holder.y,holder.z); sp.push(ring); }
-  sp.push(tSeg('dish',armEnd,holder.clone().addScaledVector(lnbDown,-0.026),0.006,6));
-  agMesh('parabola',sp,0xC9CDD0,'galv',{pick:true});
-  // LNB: botzina, cos i sortida F
-  const ln=[], lnc=[];
-  { const g=new THREE.CylinderGeometry(0.031,0.024,0.05,20,1,false); g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(UP,lnbAx.clone().negate())); const c=Lf.clone().addScaledVector(lnbAx,0.025); g.translate(c.x,c.y,c.z); ln.push(g); }
-  ln.push(agSeg(Lf.clone().addScaledVector(lnbAx,0.05),Lf.clone().addScaledVector(lnbAx,0.135),0.022,18));
-  lnc.push(agSeg(Lf.clone().addScaledVector(lnbAx,-0.001),Lf.clone().addScaledVector(lnbAx,0.004),0.0235,18));   // tapa dielèctrica
-  const lnM=agMesh('lnb',ln,0xF1F2F2,'plastic'); agMesh('lnb',lnc,0x2E2E2E,'plastic',{pick:false});
-  addProxy(lnM,agSeg(Lf,Lf.clone().addScaledVector(lnbAx,0.14),0.06,8));
-  const lnbF=Lf.clone().addScaledVector(lnbAx,0.11).addScaledVector(lnbDown,-0.022);
-  const lnbSide=lnbAx.clone().cross(lnbDown).normalize();
-  const satOut=fMale('lnb',lnbF.clone().addScaledVector(lnbSide,-0.016),lnbDown.clone().negate(),'lnb');
-  const satOut2=fMale('lnb',lnbF.clone().addScaledVector(lnbSide,0.016),lnbDown.clone().negate(),'lnb');
-  ANT.info.dish={center:Cc.clone(), n, beam, refl, lnb:Lf.clone(), radius:D.rad, rim:[Cc.clone().addScaledVector(uu,D.rad).addScaledVector(n,D.depth),Cc.clone().addScaledVector(uu,-D.rad).addScaledVector(n,D.depth)]};
-  COLL.push({x0:Math.min(TX,Cc.x+0.6*d.x)-0.3,x1:Math.max(TX,Cc.x+0.6*d.x)+0.3,y0:Y0+DYR,y1:16.5+DYR,z0:Math.min(TZ,Cc.z+0.6*d.z)-0.3,z1:Math.max(TZ,Cc.z+0.6*d.z)+0.3,mesh:dishM,f:{floor:ROOF}});
+  /* ---------------- PARABÒLICA OFFSET + LNB (models glTF) ----------------
+     El reflector ja porta la inclinació (feix a 40° d'elevació) i l'LNB va exactament al focus, mirant al centre del plat. */
+  const D=ANT.dish, d=azv(D.az), stub=V(TX,0,TZ).addScaledVector(d,D.stub), rotD=Math.atan2(d.x,d.z); ANT.info.stub=stub.clone();
+  const DM=new THREE.Matrix4().makeRotationY(rotD).setPosition(stub.x,D.y,stub.z), dp=n=>ptOf('parab',n).applyMatrix4(DM), Cc=dp('centre'), Lf=dp('focus');
+  let dish=placeModel('parab','parabola',stub.x,D.y,stub.z,{},rotD);
+  if(!dish.length){ const g=new THREE.CylinderGeometry(0.40,0.40,0.02,40).rotateX(Math.PI/2-0.24).translate(0,0,0.132).applyMatrix4(DM); dish=[agMesh('parabola',[g,agSeg(dp('brac0'),dp('brac1'),0.0125,8)],0xEEF0F1,'paint',{pick:false})]; }
+  G.pick.push(...dish);
+  // pal vertical separat de la torre, amb braços en V i brides als muntants
+  const sp=[tSeg('dish',[stub.x,15.55,stub.z],[stub.x,16.20,stub.z],0.021,16)];
+  for(const y of [15.70,16.12]) for(const a of [180,300]){ const L=legP(a,y); sp.push(tSeg('dish',L,[stub.x,y,stub.z],0.009,8),tSeg('dish',L.clone().add(V(0,-0.025,0)),L.clone().add(V(0,0.025,0)),0.0155,10)); }
+  agMesh('parabola',sp,0xC9CDD0,'galv',{pick:true}); rCyl('parabola',0.0225,0.016,V(stub.x,16.205,stub.z),UP,0x2B2B2B,'rubber');
+  // LNB: z del model cap al centre del reflector
+  const lz=Cc.clone().sub(Lf).normalize(), ax=lz.clone().negate(), lnbDown=V(0,-1,0).addScaledVector(lz,lz.y).normalize(), ly=lnbDown.clone().negate();
+  const LM=new THREE.Matrix4().makeBasis(ly.clone().cross(lz),ly,lz).setPosition(Lf.x,Lf.y,Lf.z), lp=n=>ptOf('lnb',n).applyMatrix4(LM);
+  let ln=placeModel('lnb','lnb',Lf.x,Lf.y,Lf.z,{},new THREE.Quaternion().setFromRotationMatrix(LM));
+  if(!ln.length) ln=[agMesh('lnb',[agSeg(Lf,Lf.clone().addScaledVector(ax,0.06),0.024,16),new THREE.BoxGeometry(0.045,0.10,0.078).translate(0,-0.02,-0.099).applyMatrix4(LM)],ANT_OR,'plastic',{pick:false})];
+  addProxy(ln[0],new THREE.BoxGeometry(0.09,0.13,0.15).translate(0,-0.02,-0.07).applyMatrix4(LM));
+  const satOut=coaxPlug('lnb',lp('f1').addScaledVector(lnbDown,-0.004),lnbDown), satOut2=coaxPlug('lnb',lp('f2').addScaledVector(lnbDown,-0.004),lnbDown);
+  ANT.info.dish={center:Cc.clone(), lnb:Lf.clone(), radius:0.4165};
+  COLL.push({x0:Math.min(TX,Cc.x+0.6*d.x)-0.3,x1:Math.max(TX,Cc.x+0.6*d.x)+0.3,y0:Y0+DYR,y1:16.5+DYR,z0:Math.min(TZ,Cc.z+0.6*d.z)-0.3,z1:Math.max(TZ,Cc.z+0.6*d.z)+0.3,mesh:dish[0],f:{floor:ROOF}});
 
   /* ---------------- BRIDES DE CABLE (màstil i torre) ---------------- */
   const ties=[];
-  const mties=[]; for(const y of [21.95,22.45,23.55,24.05]) agTie(mties,V(TX,y,TZ),UP,0.042); agMesh('mastil',mties,0x161616,'rubber',{pick:false});
-  for(const y of ys.slice(1,-1)) if(y>15.5){ ties.push(agBox([TX+0.1345,y+0.012,TZ],0.005,0.010,0.10)); ties.push(agBox([TX+0.11,y+0.012,TZ+0.0505],0.05,0.010,0.005)); ties.push(agBox([TX+0.11,y+0.012,TZ-0.0505],0.05,0.010,0.005)); }
+  const mties=[]; for(const y of [21.85,22.35,23.55,24.10]) agTie(mties,V(TX+0.003,y,TZ),UP,0.032); agMesh('mastil',mties,0x161616,'rubber',{pick:false});
+  for(const y of ys.slice(1)) if(y>15.5){ ties.push(agBox([BX+0.006,y+0.010,TZ],0.004,0.008,0.09)); for(const s of [-1,1]) ties.push(agBox([BX-0.009,y+0.010,TZ+s*0.0455],0.034,0.008,0.004)); }
   agMesh('torre',ties,0x161616,'rubber',{pick:false});
 
-  /* ---------------- RECORREGUTS DELS COAXIALS ---------------- */
-  const BX=TX+0.122, slot=(ang)=>V(TX+0.0325*Math.cos(ang*Math.PI/180),0,TZ+0.0325*Math.sin(ang*Math.PI/180));
-  const sT=slot(0), sF=slot(40), sD=slot(-40);
-  const ZB={fm:TZ+0.033, tdt:TZ+0.011, dab:TZ-0.011, sat:TZ-0.033, sat2:TZ-0.055};
+  /* ---------------- RECORREGUTS DELS COAXIALS ----------------
+     Baixen pel darrere del màstil, entre el tub i els perns de les brides, i després per la cara +x de la torre. */
+  const slot=(ang)=>V(TX+(RM+0.0042)*Math.cos(ang*Math.PI/180),0,TZ+(RM+0.0042)*Math.sin(ang*Math.PI/180));
+  const sT=slot(0), sD=slot(-40), ZB={fm:TZ+0.033, tdt:TZ+0.011, dab:TZ-0.011, sat:TZ-0.033, sat2:TZ-0.055};
+  const A0=dp('brac0'), A1=dp('brac1'), au=A1.clone().sub(A0).normalize(), ad=V(0,-1,0).addScaledVector(au,au.y).normalize(), arm=(t,o)=>A0.clone().lerp(A1,t).addScaledVector(ad,o);
+  const side=V(-d.z,0,d.x), sat=(out,s)=>{ const o=side.clone().multiplyScalar(s); return [out, ...[Lf.clone().addScaledVector(ax,0.076+(s>0?0.0275:0)).addScaledVector(lnbDown,0.172), arm(0.78,0.028), arm(0.40,0.028),
+    V(stub.x,D.y-0.405,stub.z).addScaledVector(d,0.30), V(stub.x,15.58,stub.z).addScaledVector(d,0.045), V(stub.x,15.49,stub.z).addScaledVector(d,0.03), V(TX+0.02,15.50,TZ-0.215), V(TX+0.135,15.50,TZ-0.165)].map(p=>p.add(o)), V(TX+(s>0?0.17:0.15),15.47,TZ-(s>0?0.085:0.07))]; };
   ANT.cab={
-    tdt:[tdtOut,[dx,yT-0.12,bz],[TX+0.0,yT-0.17,TZ+0.048],[TX+0.031,yT-0.20,TZ+0.031],[sT.x,yT-0.235,sT.z],[sT.x,21.32,sT.z]],
-    dab:[dabOut,[fx,yD-0.14,TZ-0.024],[TX-0.30,yD-0.14,TZ-0.024],[TX-0.05,yD-0.14,TZ-0.036],[TX,yD-0.16,TZ-0.045],[TX+0.016,yD-0.19,TZ-0.036],[sD.x,yD-0.22,sD.z],[sD.x,21.32,sD.z]],
-    fm:[fmOut,[TX+0.03,yF-0.11,TZ+0.10],[BX-0.035,21.30,ZB.fm+0.012]],
-    sat:[satOut, armEnd.clone().addScaledVector(lnbDown,-0.03).addScaledVector(lnbAx,0.04), A0.clone().add(V(0,-0.032,0)).addScaledVector(d,-0.02), V(stub.x,15.60,stub.z).addScaledVector(d,0.03), V(stub.x,15.49,stub.z).addScaledVector(d,0.03), V(TX+0.02,15.50,TZ-0.215), V(TX+0.135,15.50,TZ-0.165), V(TX+0.15,15.47,TZ-0.07)]
+    tdt:[tdtOut,[TX-0.338,yT-0.175,TZ+0.045],[TX-0.25,yT-0.155,TZ+0.072],[TX-0.10,yT-0.05,TZ+0.080],[TX+0.06,yT-0.03,TZ+0.078],[TX+0.10,yT-0.10,TZ+0.03],[sT.x,yT-0.19,sT.z],[sT.x,21.32,sT.z]],
+    dab:[dabOut,[TX-0.278,yD-0.14,TZ+0.057],[TX-0.22,yD-0.15,TZ+0.03],[TX-0.06,yD-0.15,TZ-0.036],[TX,yD-0.165,TZ-0.042],[TX+0.03,yD-0.20,TZ-0.036],[sD.x,yD-0.26,sD.z],[sD.x,21.32,sD.z]],
+    fm:[fmOut,[TX+0.045,yF-0.15,TZ+0.104],[BX-0.01,21.20,ZB.fm+0.03]],
+    sat:sat(satOut,-0.006), sat2:sat(satOut2,0.006)
   };
   for(const k of ['tdt','dab','fm']) ANT.cab[k].push([BX,21.06,ZB[k]],[BX,15.62,ZB[k]],[BX,15.50,ZB[k]]);
-  /* sortida B de l'LNB: el segon cable va paral·lel al primer */
-  { const off=V(-0.016*d.z,0,0.016*d.x); ANT.cab.sat2=[satOut2, ...ANT.cab.sat.slice(1).map((p,i)=>i===0?p.clone().addScaledVector(lnbSide,0.016):p.clone().add(off))];
-    ANT.cab.sat2[ANT.cab.sat2.length-1]=V(TX+0.17,15.47,TZ-0.085); }
-  // brides del cable de l'LNB al braç
-  const st=[]; for(const t of [0.3,0.65]) agTie(st,A0.clone().lerp(armEnd,t).addScaledVector(lnbDown,-0.012),armEnd.clone().sub(A0),0.022);
-  agTie(st,V(stub.x,15.53,stub.z).addScaledVector(d,0.015),UP,0.036);
+  // brides dels cables de l'LNB al braç i al pal
+  const st=[]; for(const t of [0.45,0.62,0.79]) agTie(st,arm(t,0.0075),au,0.027);
+  agTie(st,V(stub.x,15.57,stub.z).addScaledVector(d,0.018),UP,0.040);
   agMesh('parabola',st,0x161616,'rubber',{pick:false});
   ANT.ZB=ZB;
 }
@@ -5050,7 +4971,7 @@ async function init(){
 
   controls.enabled=false;
   /* La fitxa, la cerca i les activitats ja responen mentre es carreguen els equips. */
-  const toLoad=Object.keys(MODELS).filter(k=>k!=='mix'&&(MODEL!=='cases'||k!=='deriv'));
+  const toLoad=Object.keys(MODELS).filter(k=>k!=='mix'&&!modelUnused(k));
   let loadedN=0;
   await Promise.all(toLoad.map(k=>loadModel(k).then(()=>{ loadedN++; HUD.progress(0.7*loadedN/toLoad.length,`Carregant els equips (${loadedN} de ${toLoad.length})`); })));
   HUD.progress(0.85,'Construint el model…'); await new Promise(r=>setTimeout(r,60));   // deixa pintar abans de construir
@@ -5076,6 +4997,10 @@ async function init(){
 /* ---------- models glTF opcionals (models/*.glb) ----------
    Si un fitxer no es pot carregar (no existeix, o la pàgina s'obre amb file://), es fa servir el model procedural. */
 const MODELS={t12:{url:'models/t12.glb', scene:null}, font:{url:'models/font_t12.glb', scene:null}, mux:{url:'models/multiplexor.glb', scene:null}, avant:{url:'models/avant.glb', scene:null}, mix:{url:'models/mesclador.glb', scene:null}, deriv:{url:'models/derivador.glb', scene:null}, carrega:{url:'models/carrega.glb', scene:null}, conF:{url:'models/conector_f.glb', scene:null}, pauFo:{url:'models/pau_fo.glb', scene:null}, pauRtv:{url:'models/pau_rtv.glb', scene:null}, pauTba:{url:'models/pau_tba.glb', scene:null}, adSC:{url:'models/adaptador_sc.glb', scene:null}, scApc:{url:'models/sc_apc.glb', scene:null}, coixiGos:{url:'models/coixi_gos.glb', scene:null}};
+for(const [k,f] of Object.entries({pauRtv5:'pau_rtv5', pauRtv6:'pau_rtv6', regleta:'regleta', caixaFo:'caixa_fo', ont:'ont', antUhf:'antena_uhf', antDab:'antena_dab', antFm:'antena_fm', parab:'parabolica', lnb:'lnb'})) MODELS[k]={url:`models/${f}.glb`, scene:null};
+/* models que aquesta configuració no fa servir: no es descarreguen */
+const modelUnused = k => MODEL==='cases' ? ['deriv','caixaFo','pauRtv5','pauRtv6'].includes(k)
+  : k==='caixaFo' ? CONF.star : /^pauRtv[56]$/.test(k) && !UNITS.some(u=>(u.nd||2)+2===+k.slice(-1));
 function loadModel(k){
   if(!THREE.GLTFLoader || location.protocol==='file:') return Promise.resolve();
   const m=MODELS[k];
@@ -5094,15 +5019,15 @@ function loadCapMixer(){
 }
 /* col·loca una còpia del model k a la posició (x, y, z), girada rot (radians en Y, Euler [x,y,z] o quaternion), i registra
    cada malla a l'element el. recolor: {nomDeMaterial: color} per canviar colors (p. ex. la franja dels mòduls de FI);
-   amb null, aquella peça no es dibuixa (p. ex. la tapa d'un adaptador SC amb el connector endollat). */
-function placeModel(k, el, x, y, z, recolor={}, rot=0){
+   amb null, aquella peça no es dibuixa (p. ex. la tapa d'un adaptador SC amb el connector endollat). mirror: reflectit en x. */
+function placeModel(k, el, x, y, z, recolor={}, rot=0, mirror=false){
   const tpl=MODELS[k]?.scene; if(!tpl) return [];
   const R=new THREE.Matrix4();
   if(rot?.isQuaternion) R.makeRotationFromQuaternion(rot);
   else if(typeof rot==='number') R.makeRotationY(rot);
   else if(Array.isArray(rot)) R.makeRotationFromEuler(new THREE.Euler(...rot));
   else if(rot && typeof rot==='object') R.makeRotationFromEuler(new THREE.Euler(rot.x||0, rot.y||0, rot.z||0));
-  const T=new THREE.Matrix4().makeTranslation(x,y,z).multiply(R), out=[];
+  const T=new THREE.Matrix4().makeTranslation(x,y,z).multiply(R), out=[]; if(mirror) T.scale(new THREE.Vector3(-1,1,1));
   tpl.traverse(n=>{ if(!n.isMesh) return; const mt=n.material, nm=mt.name||'';
     if(recolor[nm]===null) return;
     const col = recolor[nm] ?? mt.color.getHex();

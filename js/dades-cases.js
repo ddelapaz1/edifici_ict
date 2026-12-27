@@ -255,6 +255,7 @@ QUIZ.splice(0, QUIZ.length,
 );
 
 SIMPLIFICATIONS.splice(0, SIMPLIFICATIONS.length,
+ "Interiors practicables: el PAU de fibra, la caixa de segregació, la roseta de parells i les BAT s'obren per veure com són per dins. La tapa del PAU de fibra i les plaques de les BAT, que en realitat es desmunten, aquí s'abaten. L'interior del PAU de fibra segueix fotos del fabricant; els altres són genèrics. Les fibres es dibuixen més gruixudes. Els PAU de RTV i de TBA i els derivadors són blocs segellats i no s'obren.",
  'Model didàctic simplificat. La configuració real depèn del projecte i de la normativa aplicable.',
  'Conjunt de 4 cases (4 PAU). Cada casa té a la planta baixa una distribució semblant (amb les estàncies més grans) i la mateixa ICT que els habitatges del model de l\'edifici (sala d\'estar, cuina, dos dormitoris, bany i rebedor); les golfes són traster i no porten preses.',
  'El RITU és el mateix recinte que el RITS del model de l\'edifici, amb la capçalera, l\'enllaç superior i les antenes, als quals s\'hi han afegit els registres principals de fibra i de parells i el registre d\'enllaç inferior a la paret de la porta. No se n\'han verificat les dimensions mínimes per a conjunts de cases.',

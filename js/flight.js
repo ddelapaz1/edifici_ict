@@ -11,6 +11,8 @@ function flightBounds(){
   const b=CFG.flightArea();
   return new THREE.Box3(V(b.x0-10,b.bottom,b.z0-10),V(b.x1+10,b.roof+10,b.z1+10));
 }
+/* càmera fora del volum construït, amb 0,5 m de marge (js/grafics.js: gfxNear) */
+function flightOutside(){ const b=CFG.flightArea(), p=camera.position, m=0.5; return p.x<b.x0-m||p.x>b.x1+m||p.z<b.z0-m||p.z>b.z1+m||p.y>b.roof+m; }
 function flightRotate(yaw,pitch){
   if(!yaw&&!pitch) return;
   if(FLIGHT.walk){ const k=camera.fov/66; yaw*=k; pitch*=k; }   // amb zoom, la mira gira més a poc a poc

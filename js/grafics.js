@@ -351,6 +351,12 @@ function placeSun(l, c, r, jx, jy){
   const tx=2*r/s.mapSize.x; s.normalBias=Math.min(0.09,tx*1.6); s.bias=-Math.min(0.0004,tx*0.012);
   s.needsUpdate=true;
 }
+/* centre del mapa d'ombres ajustat a la malla de tèxels: en moure la càmera, les vores de les ombres no tremolen */
+const _sn=new THREE.Vector3();
+function sunSnap(c,r,n){
+  const d=GFX.lightDir, t=2*r/n; _lx.set(0,1,0).cross(d).normalize(); _ly.copy(d).cross(_lx);
+  const a=c.dot(_lx), b=c.dot(_ly); return _sn.copy(c).addScaledVector(_lx,Math.round(a/t)*t-a).addScaledVector(_ly,Math.round(b/t)*t-b);
+}
 function gfxSunFrame(k){
   const T=gfxT(); if(!T.near || GFX.sun.intensity<=0){ GFX.shadowDirty=false; return; }
   const dist=FLIGHT.enabled ? 7 : camera.position.distanceTo(controls.target);
@@ -358,7 +364,9 @@ function gfxSunFrame(k){
   const r=Math.pow(1.35,Math.round(Math.log(THREE.MathUtils.clamp(dist*0.62,1.2,30))/Math.log(1.35)));
   const moved=r!==GFX.radius || _fc.distanceTo(GFX.focus)>r*0.18, a=k*2.39996, q=k?0.0095*Math.sqrt((k%T.acc+0.5)/T.acc):0;
   if(moved){ GFX.radius=r; GFX.focus.copy(_fc); }
-  if(moved || GFX.shadowDirty || (T.sunJit && k>0)) placeSun(GFX.sun,GFX.focus,r,T.sunJit?Math.cos(a)*q:0,T.sunJit?Math.sin(a)*q:0);
+  const jit=T.sunJit && k>0;   // en tornar a moure la càmera, el sol recupera la posició sense desplaçament
+  if(moved || GFX.shadowDirty || jit || GFX.jit) placeSun(GFX.sun,sunSnap(GFX.focus,r,T.near),r,jit?Math.cos(a)*q:0,jit?Math.sin(a)*q:0);
+  GFX.jit=jit;
   if(GFX.shadowDirty) placeSun(GFX.sunFar,_fc.set(...(CFG.shadowC||[0,4,-5])),CFG.shadowR||48,0,0);
   if(RG.spot && (GFX.shadowDirty||k===0)) RG.spot.shadow.needsUpdate=true;
   GFX.shadowDirty=false;
@@ -439,7 +447,8 @@ function gfxHead(){
 /* pla proper segons la distància de treball: precisió de profunditat a totes les escales (de l'enquadrament d'un connector al de
    l'edifici) sense buffer logarítmic, que obligaria la GPU a ombrejar també tot el que queda tapat */
 function gfxNear(){
-  const n=FLIGHT.enabled ? 0.03 : THREE.MathUtils.clamp(camera.position.distanceTo(controls.target)*0.02,0.004,0.35);
+  /* a peu, el cos (WALK_R) no deixa acostar-se tant a les parets; volant fora de l'edifici tampoc no cal un pla tan proper */
+  const n=FLIGHT.enabled ? (FLIGHT.walk ? 0.08 : flightOutside() ? 0.1 : 0.03) : THREE.MathUtils.clamp(camera.position.distanceTo(controls.target)*0.02,0.004,0.35);
   if(Math.abs(Math.log(n/camera.near))>0.12){ camera.near=n; camera.updateProjectionMatrix(); _pm.copy(camera.projectionMatrix); }
 }
 /* cal continuar dibuixant encara que res no canviï? (refinament o animació del senyal) */

@@ -270,13 +270,13 @@ function buildRoof(u, hx0, hx1){
     const zm=ZR+s*run/2, ym=KC.yK+(-ZR-run/2)*TANP;
     aRotX(W,t,L,s*a,V(xm,ym+c*t/2,zm+s*sn*t/2),AM.roofT,o);
     for(let k=1;k<run/c/0.34;k++){ const d=k*0.34, zz=ZR+s*d*c, yy=Y_RIDGE-d*sn;
-      aRotX(W,0.035,0.06,s*a,V(xm,yy+c*(t+0.012),zz+s*sn*(t+0.012)),AM.roofD,o); }
+      aRotX(W+0.008,0.035,0.06,s*a,V(xm,yy+c*(t+0.012),zz+s*sn*(t+0.012)),AM.roofD,o); }
     /* ràfec: tauler frontal i canal */
     const ze=ZR+s*run, ye=KC.yK-ov*TANP;
     aBoxB(x0,x1,ye-0.12,ye+0.1,s>0?ze:ze-0.04,s>0?ze+0.04:ze,AM.fascia,o);
     const gc=new THREE.CylinderGeometry(0.07,0.07,W,10,1,false,0,Math.PI); gc.rotateZ(Math.PI/2); gc.rotateX(Math.PI); gc.translate(xm,ye-0.02,ze+s*0.08); aGeo(gc,AM.metal,o);
   }
-  { const g=new THREE.CylinderGeometry(0.11,0.11,W,10); g.rotateZ(Math.PI/2); g.translate(xm,Y_RIDGE+t/c,ZR); aGeo(g,AM.ridge,o); }
+  { const g=new THREE.CylinderGeometry(0.11,0.11,W+0.02,10); g.rotateZ(Math.PI/2); g.translate(xm,Y_RIDGE+t/c,ZR); aGeo(g,AM.ridge,o); }
   /* baixant a la mitgera de la dreta (davant i darrere) */
   for(const z of [0.1,-KC.D-0.1]){ const g=new THREE.CylinderGeometry(0.045,0.045,KC.yK-0.15,10); g.translate(hx1-0.15,(KC.yK-0.15)/2,z); aGeo(g,AM.metal,{floor:0, unit:u.id, facade:true, fside:z>0?'front':'back'}); }
   /* tallafocs: la mitgera de la dreta (si no és l'extrem) sobresurt 15 cm per sobre de les teules */

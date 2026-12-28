@@ -2734,9 +2734,28 @@ function archMats(){
 /* ---------- cua de caixes d'arquitectura: es fusionen per material i etiquetes ---------- */
 const ARCHQ = new Map(); const COLL=[];   // COLL: caixes per a les col·lisions del mode primera persona
 let archN=0;
+/* Increment de cada caixa (1,5–9 mm per costat; fins a 12 si cal). Dues cares al mateix pla, mirant cap al mateix costat i de material diferent parpellegen
+   (z-fighting): es tria l'increment que les separa almenys ARCH_GAP de totes les que ja hi ha a prop. L'estructura prefereix
+   increments petits i els acabats de façana, grans, perquè sempre quedi a sobre el mateix. */
+const ARCH_GAP=0.0014, ARCH_E=[0,1,2,3,4,5,6,7,0.5,1.5,2.5,3.5,4.5].map(k=>0.0015*(1+k)), ARCH_C=3, ARCHB={grid:new Map(), big:[]};
+function archInf(w,h,d,x,y,z,mat,exact){
+  const lo=[x-w/2,y-h/2,z-d/2], hi=[x+w/2,y+h/2,z+d/2], near=new Set(ARCHB.big), cells=[], c0=lo.map(v=>Math.floor((v-0.02)/ARCH_C)), c1=hi.map(v=>Math.floor((v+0.02)/ARCH_C));
+  const big=(c1[0]-c0[0]+1)*(c1[1]-c0[1]+1)*(c1[2]-c0[2]+1)>400;
+  if(big) for(const l of ARCHB.grid.values()) for(const b of l) near.add(b);
+  else for(let i=c0[0];i<=c1[0];i++) for(let j=c0[1];j<=c1[1];j++) for(let k=c0[2];k<=c1[2];k++){ const q=i+','+j+','+k; cells.push(q); for(const b of ARCHB.grid.get(q)||[]) near.add(b); }
+  const riv=[]; for(const b of near) if(b.mat!==mat && [0,1,2].every(a=>b.lo[a]<hi[a]+0.02 && b.hi[a]>lo[a]-0.02)) riv.push(b);
+  const gap=e=>{ let g=1; for(const b of riv) for(let a=0;a<3;a++){ const p=(a+1)%3, q=(a+2)%3;
+    if(Math.min(hi[p]+e,b.hi[p])-Math.max(lo[p]-e,b.lo[p])<0.0003 || Math.min(hi[q]+e,b.hi[q])-Math.max(lo[q]-e,b.lo[q])<0.0003) continue;
+    g=Math.min(g,Math.abs(hi[a]+e-b.hi[a]),Math.abs(lo[a]-e-b.lo[a])); } return g; };
+  let e=0;
+  if(!exact){ const n=archN++%6, m=mat===AM.slab||mat===AM.wall||mat===AM.concrete||mat===AM.roof||mat===AM.street||mat===AM.ground ? 0 : mat===AM.facade||mat===AM.facade2 ? 5 : n; let best=-1;
+    for(let i=0;i<ARCH_E.length;i++){ const v=i<6 ? ARCH_E[m===5?5-i:(m+i)%6] : ARCH_E[i], g=riv.length?gap(v):1; if(g>best+1e-6){ best=g; e=v; } if(g>=ARCH_GAP) break; } }
+  const b={mat,lo:lo.map(v=>v-e),hi:hi.map(v=>v+e)}; if(big) ARCHB.big.push(b); else for(const q of cells){ const l=ARCHB.grid.get(q); if(l) l.push(b); else ARCHB.grid.set(q,[b]); }
+  return e;
+}
 function aBox(w,h,d,x,y,z,mat,o={}){   // o.exact: sense inflar (envans i mitgera, amb registres i preses encastats)
   if(w<=0.0005||h<=0.0005||d<=0.0005) return null;
-  const e=o.exact?0:0.0015*(1+(archN++%6)); if(o.exact){ o=Object.assign({},o); delete o.exact; }
+  const e=archInf(w,h,d,x,y,z,mat,o.exact); if(o.exact){ o=Object.assign({},o); delete o.exact; }
   const g=new THREE.BoxGeometry(w+2*e,h+2*e,d+2*e); g.translate(x,y,z);
   const flags=Object.assign({}, o); aGeo(g,mat,flags,true); g.dispose();
   if(mat!==AM.line && mat!==AM.lineY && !o.noColl) COLL.push({x0:x-w/2,x1:x+w/2,y0:y-h/2,y1:y+h/2,z0:z-d/2,z1:z+d/2,f:flags});
@@ -3064,7 +3083,7 @@ function buildGround(){
   // terreny (amb buits per a l'edifici i la rampa)
   aBoxB(-30,BLD.x0,-0.32,-0.16,-40,5,AM.ground,Gd); aBoxB(BLD.bas.x1,30,-0.32,-0.16,-40,5,AM.ground,Gd);
   aBoxB(BLD.x0,BLD.bas.x1,-0.32,-0.16,-40,BLD.z0,AM.ground,Gd); aBoxB(BLD.x1,BLD.bas.x1,-0.32,-0.16,BLD.z0,-12,AM.ground,Gd);
-  aBoxB(-30,30,-0.32,-0.16,8.5,30,AM.street,Gd);
+  aBoxB(-30,30,-0.32,-0.16,8.8,21.7,AM.street,Gd);   // entre les dues rigoles: si hi passés per sota, parpellejarien de lluny
   /* vorera de panot (z 5..8,35) i vorada. Sobre la canalització externa, el tram de paviment i la rasa tenen material propi:
      tapats, no es veu res de sota; amb «Transparència», es veuen els tubs dins de la rasa */
   const R=BLD.bas.ramp, X={...Gd,exact:true}, ex=ARQE.x, ez=ARQE.z, H=ARQD.half, x0=ex-0.9, x1=ex+0.9, zk=8.35, yl=arqFloor(0)-0.18;
@@ -3092,7 +3111,7 @@ function buildLandscape(){
   aBoxB(-F,F,-0.32,-0.16,-F,-40,AM.ground,Gd); aBoxB(-F,F,-0.32,-0.16,30,F,AM.ground,Gd);
   aBoxB(-F,-30,-0.32,-0.16,-40,5,AM.ground,Gd); aBoxB(30,F,-0.32,-0.16,-40,5,AM.ground,Gd);
   for(const s of [-1,1]){ aBoxB(s*30,s*F,-0.16,0,5,8.35,AM.side,{...Gd,exact:true}); streetEdge(Math.min(s*30,s*F),Math.max(s*30,s*F),Gd); }
-  aBoxB(-F,-30,-0.32,-0.16,8.5,30,AM.street,Gd); aBoxB(30,F,-0.32,-0.16,8.5,30,AM.street,Gd);
+  aBoxB(-F,-30,-0.32,-0.16,8.8,21.7,AM.street,Gd); aBoxB(30,F,-0.32,-0.16,8.8,21.7,AM.street,Gd);
   // vorera i parc de l'altra banda, línies de la calçada
   aBoxB(-F,F,-0.16,-0.02,22.15,25,AM.side,{...Gd,exact:true}); aBoxB(-F,F,-0.2,-0.018,22,22.15,AM.kerb,{...Gd,exact:true}); aBoxB(-F,F,-0.17,-0.157,21.7,22,AM.rig,{...Gd,exact:true}); aBoxB(-F,F,-0.16,-0.06,25,30.2,AM.ground,Gd);
   for(let x=-180;x<180;x+=5) aBoxB(x,x+2.6,-0.16,-0.150,15.6,15.75,AM.line,Gd);
@@ -3231,8 +3250,8 @@ function buildResidentialFloor(f){
   wallOps(WB,'x',-2,2,-8.1,-7.9,y,y+H,[[-1.1,1.1,0.9,2.2]],AM.wall,o,o);
   // façana del nucli (finestra de l'escala) i pati de llums
   const F={floor:f, facade:true, fside:'front'}, Fb={floor:f, facade:true, fside:'back'};
-  wallOps(WB,'x',-2,2,4.75,5,y,y+H,[[-1.6,-0.4,1.9,2.6]],AM.facade,F,F);
-  WB(-2,2,y,y+H,BLD.z0,BLD.z0+0.25,AM.facade,Fb);
+  wallOps(WB,'x',-2.2,2.2,4.75,5,y,y+H,[[-1.6,-0.4,1.9,2.6]],AM.facade,F,F);   // fins a ±2,2: revesteix també la testa de les parets del nucli
+  WB(-2.2,2.2,y-(f>=2?0.2:0),y+H+(f===NF?0.2:0),BLD.z0,BLD.z0+0.25,AM.facade,Fb);   // al pati de llums no hi ha forjat: el mur és continu
   if(f===1) aBoxB(-2,2,y,y+0.02,BLD.well.z0+0.25,-8.1,AM.roof,o);   // fons del pati de llums (coberta de la planta baixa)
 }
 

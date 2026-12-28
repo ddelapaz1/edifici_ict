@@ -147,6 +147,9 @@ Bloque «RENDIMENT» antes de `loop()` en `js/app.js`:
   directo, la muestra cae entre dos píxeles y salen franjas horizontales según el alto de la ventana.
 - **No actives `logarithmicDepthBuffer`**: anula el descarte temprano y casi dobla el coste. La precisión sale de `gfxNear()`,
   que ajusta el plano cercano a la distancia de trabajo.
+- **Parpadeo (z-fighting)**: `aBox()` infla cada caja con `archInf()`, que separa ≥ 1,4 mm las caras coplanares de materiales distintos; no vuelvas
+  a un incremento por contador. No protege a `aGeo()` ni a las cajas `exact`: dales ≥ 4 mm de separación propia o no las solapes (la calzada acaba donde empieza la rigola).
+- `sunSnap()` ajusta el mapa de sombras a la malla de téxeles: sin él, los bordes tiemblan al mover la cámara. En el paseo el plano cercano es de 8 cm.
 - Si cambias geometría visible o puertas, llama a `gfxShadowsDirty()` (`applyVisibility()` y `shadowRefresh()` ya lo hacen).
 
 ### Interfaz (`css/ict.css`, `js/hud.js`)

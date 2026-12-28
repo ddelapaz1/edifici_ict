@@ -239,7 +239,7 @@ que recarga la página con ellos; con `?debug` se carga directamente el de 4 × 
   ventanas `front`/`side`, rótulos `rooms`, ramales `CXR` (los calcula `cxTable()`) y conectores libres `free`. En las casas devuelve las
   constantes de siempre. Con 2 dormitorios, la estancia central de la fachada es el comedor; con 4, el cuarto dormitorio va junto a la cocina.
   Las tomas de cada vivienda salen de `presesOf(u)`: no uses `PRESES` directamente.
-- **Planta baja**: horno e informática fijos, tercer local (`local`) al azar entre `LOCALS3`, oficinas y sala de servicios detrás. Los 4
+- **Planta baja**: horno e informática fijos, tercer local (`local`) al azar entre `LOCALS3` (la cruz de la farmacia va en la esquina del edificio, a 45°), oficinas y sala de servicios detrás. Los 4
   locales (`NLOC`) cuentan 3 líneas de pares cada uno y se suman 2 del inmueble (RD 346/2011, anexo II, 3.1.2): el 4 × 4 lleva 75 pares. Su red interior
   no se dibuja (consta en `SIMPLIFICATIONS`).
 - **Medidas**: el edificio mide 23 m de ancho (`BLD.x0/x1` = ∓11,5; viviendas de unos 86 m²); el sótano llega a x = 15,9 por la rampa y tiene 18 plazas.

@@ -79,7 +79,7 @@ const SHOPS={
     office(x0+0.7,z0+1.15,1); office(x0+2.3,z0+1.15,1);
     shelf(x1-0.45,x1-0.04,z0+0.1,zw-1.3,[0.3,0.8,1.3,1.8],AM.frame,(x,y,z,i)=>i%2?torre(x,y,z):d(x-0.15,x+0.15,y,y+0.28,z-0.15,z+0.15,AM.furn),0.42);
   },
-  /* farmàcia: dos taulells, calaixera de medicaments, prestatges de parafarmàcia i creu verda a la façana */
+  /* farmàcia: dos taulells, calaixera de medicaments, prestatges de parafarmàcia i creu verda a la cantonada */
   farmacia([x0,x1,z0,z1],o){
     const {M,b,d,c,shelf,counter,till,wall,plant}=localKit(o), zw=-0.75, box=[M.blanc,M.verd,M.blau,M.crema,M.taronja];
     const caps=(x,y,z,i)=>d(x-0.05,x+0.05,y,y+0.11+0.04*(i%3),z-0.05,z+0.05,box[(i+Math.round(y*7))%5]);
@@ -90,7 +90,12 @@ const SHOPS={
     shelf(x0+2.4,x0+3.9,2.4,2.8,[0.25,0.6,0.95],M.blanc,caps,0.15);
     b(x0+2.1,x0+4.9,0,0.45,z1-0.55,z1-0.12,M.blanc); for(let i=0;i<7;i++) c(x0+2.35+i*0.38,z1-0.33,0.05,0.45,0.66+0.05*(i%2),box[i%5]); plant(x1-0.6,z1-0.75,0.9);
     shelf(x0+0.1,x1-0.2,z0+0.05,z0+0.45,[0.3,0.75,1.2,1.65],AM.frame,caps,0.2);                      // rebotiga
-    const fo={floor:0,facade:true,fside:'front'}, cx=x0+0.1, zc=5.35, arm=(w,h)=>{ const g=new THREE.BoxGeometry(0.12,h,w); g.translate(cx,2.95-0.35,zc+0.35); aGeo(g,M.creu,fo); }; arm(0.22,0.66); arm(0.66,0.22); aBoxB(cx-0.02,cx+0.02,2.58,2.62,5,zc+0.1,AM.frame,fo);   // creu en bandera
+    /* creu a la cantonada de l'edifici, per sobre del tendal i girada 45°: es veu de cara des del carrer i des del lateral, i cap balcó no la tapa */
+    const fo={floor:0,facade:true,fside:'front',noColl:true}, L=0.92, W=0.30, yc=3.25, dc=0.42;
+    const p=(l,h,t,s,y,m)=>{ const g=new THREE.BoxGeometry(l,h,t); g.rotateY(Math.PI/4); g.translate(BLD.x1+s*Math.SQRT1_2,y,BLD.z1+s*Math.SQRT1_2); aGeo(g,m,fo); };   // s: distància a la cantonada
+    p(L,W,0.12,dc,yc,AM.frame); for(const k of [-1,1]) p(W,(L-W)/2,0.12,dc,yc+k*(L+W)/4,AM.frame);                       // caixa
+    p(L-0.08,W-0.08,0.15,dc,yc,M.creu); for(const k of [-1,1]) p(W-0.08,(L-W)/2,0.15,dc,yc+k*((L+W)/4-0.04),M.creu);      // cares lluminoses
+    for(const k of [-1,1]) p(0.04,0.04,dc,dc/2-0.03,yc+k*0.09,AM.frame);                                         // suports
   },
   /* perruqueria: tres tocadors amb mirall, dos rentacaps, recepció i zona d'espera */
   perruqueria([x0,x1,z0,z1],o){

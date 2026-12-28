@@ -726,29 +726,87 @@ const DXI=0.0045; // presa doble: dos cables al mateix tub de Ø20, desplaçats 
 const OFF={a:[-0.03,-0.02], b:[0.03,0.02]};
 const mx=(u,x)=> (u.s==='A'||u.s==='D') ? x : -x;   // disposició A (x negatiu); B i C reflectits en x; C i D reflectits en z (vegeu building.js)
 
+/* ---------- arqueta d'entrada (edifici i cases) ----------
+   RD 346/2011, annex III: mides interiors mínimes segons els PAU (5.1: fins a 20, 400 × 400 × 600 mm; de 21 a 100, 600 × 600 × 800 mm);
+   tapa de classe B 125 amb les sigles ICT, tancament de seguretat i dos punts d'estesa de cables a 150 mm del fons, a les parets
+   oposades a les entrades de conductes (6.1). Aspecte: arqueta prefabricada de formigó i tapa de fosa de 400 × 400, sense marca. */
+const ARQD=CONF.N>20?{w:0.6,h:0.8}:{w:0.4,h:0.6};
+ARQD.t=0.08; ARQD.half=ARQD.w/2+0.1;      // paret de formigó; mig costat del forat del paviment
+const ARQE={x:4.5, z:7.1, yt:-0.40};      // edifici: centre i cota dels tubs de la canalització externa
+const arqFloor=y0=>y0-0.05-ARQD.h;
+/* pas d'un cable per dins de l'arqueta: baixa una mica (d) entre les dues parets, amb el radi mínim del cable. s: +1, carrer; −1, edifici */
+function arqPass(x,y,az,kind,s){
+  const rb=CBL[kind].rb, R=rb*1.02, d=rb>0.17?0.045:0.055, L=Math.sqrt(d*(4*R-d)), t=R*Math.tan(Math.acos(1-d/(2*R))/2), zs=az+s*ARQD.w/2;
+  return {d, p:[[x,y,zs-s*t,R],[x,y-d,zs-s*(L-t),R],[x,y-d,az]]};
+}
+/* tubs: [{x, y, k (cable) , svc, tag:[línies], at:[dx, dz]}]; sense k: tub de reserva, amb obturador i fil guia */
+function buildArqueta(ax,y0,az,tubs){
+  const {w,h,t,half}=ARQD, a=w/2, el='arqueta', yf=arqFloor(y0), yb0=y0-0.05, Y=UP, IRON=0x4A4E52, iron={roughness:0.62,metalness:0.45,vertexColors:true};
+  /* cos: fons, solera i parets, amb la textura del formigó a escala */
+  const con=(x0,x1,ya,yb,z0,z1,c=0xBDBAB3)=>{ const g=new THREE.BoxGeometry(x1-x0,yb-ya,z1-z0); g.translate((x0+x1)/2,(ya+yb)/2,(z0+z1)/2); surfaceUV(g); const m=ictMesh(g,c,el,{std:surfaceFinish('concrete')}); G.pick.push(m); return m; };
+  con(ax-a-t-0.05,ax+a+t+0.05,yf-0.18,yf-0.08,az-a-t-0.05,az+a+t+0.05,0xA9A69F); con(ax-a-t,ax+a+t,yf-0.08,yf,az-a-t,az+a+t);
+  for(const s of [-1,1]){ const z=az+s*(a+t/2); con(ax-a-t,ax+a+t,yf,yb0,z-t/2,z+t/2); const x=ax+s*(a+t/2); con(x-t/2,x+t/2,yf,yb0,az-a,az+a); }
+  /* corona de morter entre el marc i el paviment */
+  const O=a+0.05, ring=(r0,r1,ya,yb,f)=>{ f(ax-r1,ax+r1,ya,yb,az-r1,az-r0); f(ax-r1,ax+r1,ya,yb,az+r0,az+r1); f(ax-r1,ax-r0,ya,yb,az-r0,az+r0); f(ax+r0,ax+r1,ya,yb,az-r0,az+r0); };
+  ring(O,half,yb0,y0-0.001,(...b)=>con(...b,0xA6A39C));
+  /* marc de fosa: vora i galze on seu la tapa */
+  const fr=[], F=(...b)=>fr.push(pBox(...b,0x3E4246)), l=a+0.028; ring(l+0.0025,O,yb0,y0,F); ring(a,O,yb0,y0-0.042,F); partsMesh(el,fr,{std:iron,pick:true});
+  /* segellat de morter al voltant dels tubs, boques, obturadors dels tubs de reserva i punts d'estesa */
+  const p=[], xs=tubs.map(q=>q.x), ys=tubs.map(q=>q.y), x0=Math.min(...xs)-0.045, x1=Math.max(...xs)+0.045, ya=Math.min(...ys)-0.045, yb=Math.max(...ys)+0.045, op=[];
+  for(const s of [-1,1]){ const zw=az+s*a, z=(d0,d1)=>[Math.min(zw-s*d0,zw-s*d1),Math.max(zw-s*d0,zw-s*d1)];
+    p.push(pBox(x0,x1,ya,yb,...z(0,0.004),0xCFCBC2));
+    for(const q of tubs){
+      p.push(inCyl([q.x,q.y,zw],[q.x,q.y,zw-s*0.005],0.0312,0x141516,0.0312,24));
+      if(s>0) op.push([new THREE.CylinderGeometry(0.0315,0.0315,t+0.25+DINS,24,1,true),new THREE.Matrix4().makeRotationX(Math.PI/2).setPosition(q.x,q.y,zw+(t+0.25-DINS)/2),0x2F6B4A]);   // conducte de l'operador
+      if(!q.k){ p.push(inCyl([q.x,q.y,zw-s*0.012],[q.x,q.y,zw-s*0.034],0.0335,0xE0A21C,0.0335,24),inCyl([q.x,q.y,zw-s*0.034],[q.x,q.y,zw-s*0.044],0.011,0x2A2D31)); } }
+    const yh=yf+0.15; p.push(pBox(ax-0.045,ax+0.045,yh-0.02,yh+0.02,...z(0,0.004),0xA9AFB5),
+      [new THREE.TorusGeometry(0.024,0.0055,8,20,Math.PI),new THREE.Matrix4().makeRotationX(s>0?-Math.PI/2:Math.PI/2).setPosition(ax,yh,zw-s*0.004),0xB9BFC5]); }
+  for(const q of tubs) if(!q.k) p.push(inFib([q.x,q.y,az+a-0.044],[q.x,q.y-0.05,az+0.06],[q.x,q.y-0.05,az-0.06],[q.x,q.y,az-a+0.044],0.0016,0x3FA45B,18));
+  partsMesh(el,p,{pick:true}); partsMesh(el,op,{pick:true,std:{roughness:0.55,metalness:0,vertexColors:true,side:THREE.DoubleSide}});
+  /* etiquetes d'identificació dels cables */
+  for(const q of tubs) if(q.k){ const [dx,dz]=q.at||[0,0], kind=cableKind('xal_'+q.k), y=q.y-arqPass(0,0,0,kind,1).d+CBL[kind].d/2+0.0015;
+    const g=new THREE.PlaneGeometry(0.056,0.05); g.rotateX(-Math.PI/2); g.translate(q.x+dx,y,az+dz);
+    ictMesh(g,0xFFFFFF,q.k==='pt'?'xal_pt':'xal_fo',{decal:true,std:{roughness:0.5,side:THREE.DoubleSide,map:canvasTex(224,200,(c,W,H)=>{ c.fillStyle=q.k==='pt'?'#F4F3EE':'#FFE27A'; c.fillRect(0,0,W,H); c.strokeStyle='#2C2C2B'; c.lineWidth=6; c.strokeRect(3,3,W-6,H-6); c.fillStyle='#1B1B1B'; c.textAlign='center'; c.textBaseline='middle';
+      q.tag.forEach((s,i)=>{ c.font=`700 ${i?40:54}px Arial, sans-serif`; c.fillText(s,W/2,H*(i?0.7:0.33),W-20); }); })}}); }
+  /* tapa de fosa: planxa, relleu antilliscant, sigles ICT, pany i forats d'elevació; per sota, nervis i passador del tancament */
+  const T=[], bw=0.085, bh=0.05, n=Math.floor((l-0.028)/0.0255), lid=(...b)=>T.push(pBox(...b)), sq=new THREE.BoxGeometry(0.0165,0.003,0.0165), rot=new THREE.Matrix4().makeRotationY(Math.PI/4), zl=l-0.045, slots=[[-l+0.05,0],[l-0.05,0]];
+  lid(ax-l,ax+l,y0-0.012,y0,az-l,az+l,IRON);
+  for(let i=-n;i<=n;i++) for(let j=-n;j<=n;j++){ if((i+j)&1) continue; const x=i*0.0255, z=j*0.0255;
+    if(Math.abs(x)<bw+0.012&&Math.abs(z)<bh+0.012 || Math.hypot(x,z-zl)<0.036 || slots.some(([u,v])=>Math.abs(x-u)<0.026&&Math.abs(z-v)<0.034)) continue;
+    T.push([sq,rot.clone().setPosition(ax+x,y0+0.0012,az+z),0x63686D]); }
+  for(const [r0,r1] of [[l-0.008,l]]) ring(r0,r1,y0,y0+0.0025,(...b)=>lid(...b,0x5A5F64));
+  T.push(inCyl([ax,y0,az+zl],[ax,y0+0.0025,az+zl],0.024,0x5A5F64,0.024,28),inCyl([ax,y0+0.002,az+zl],[ax,y0+0.0032,az+zl],0.012,0x17181A,0.012,3));   // pany de clau triangular
+  for(const [u,v] of slots) lid(ax+u-0.007,ax+u+0.007,y0,y0+0.0008,az+v-0.02,az+v+0.02,0x141516);
+  ring(l-0.012,l,y0-0.04,y0-0.012,(...b)=>lid(...b,IRON));
+  for(const k of [-1,0,1]){ lid(ax-l+0.012,ax+l-0.012,y0-0.034,y0-0.012,az+k*l*0.5-0.004,az+k*l*0.5+0.004,IRON); lid(ax+k*l*0.5-0.004,ax+k*l*0.5+0.004,y0-0.034,y0-0.012,az-l+0.012,az+l-0.012,IRON); }
+  T.push(inCyl([ax,y0-0.012,az+zl],[ax,y0-0.042,az+zl],0.009,0xA9AFB5)); lid(ax-0.012,ax+0.012,y0-0.046,y0-0.04,az+zl-0.02,az+l-0.004,0xB9BFC5);
+  const top=partsMesh(el,T,{lidOf:el,std:iron,pick:true});
+  { const draw=bump=>(c,W,H)=>{ c.fillStyle=bump?'#000':'#4A4E52'; c.fillRect(0,0,W,H); c.strokeStyle=c.fillStyle=bump?'#fff':'#8A9096'; c.lineWidth=8; c.strokeRect(6,6,W-12,H-12); c.textAlign='center'; c.textBaseline='middle';
+      c.font='700 150px Arial, sans-serif'; c.fillText('ICT',W/2,H*0.36); c.font='700 40px Arial, sans-serif'; c.fillText('TELECOMUNICACIONS',W/2,H*0.68,W-50); c.fillText('B 125 · EN 124',W/2,H*0.84); };
+    const g=new THREE.PlaneGeometry(2*bw,2*bh); g.rotateX(-Math.PI/2); g.translate(ax,y0+0.0022,az);
+    ictMesh(g,0xFFFFFF,el,{lidOf:el,decal:true,std:{roughness:0.62,metalness:0.45,map:canvasTex(512,300,draw(false)),bumpMap:canvasTex(512,300,draw(true),false),bumpScale:1.5}}); }
+  return top;
+}
+
 function buildICT(){
   const C={reg:0x6F7F8F, regLid:0x8D9AA8, box:0xE8E8E8, dark:0x3A3F45, eq:0x4A5560, pt:0x6E5A2A};
-  /* --- Arqueta d'entrada (coberta per una tapa) --- */
-  const ax=4.5, az=7.0;
-  iBox('arqueta',1.0,0.06,1.0,ax,-0.92,az,0x8A8A85);
-  iBox('arqueta',1.0,0.86,0.08,ax,-0.5,az-0.46,0x9C9C96); iBox('arqueta',1.0,0.86,0.08,ax,-0.5,az+0.46,0x9C9C96);
-  iBox('arqueta',0.08,0.86,1.0,ax-0.46,-0.5,az,0x9C9C96); iBox('arqueta',0.08,0.86,1.0,ax+0.46,-0.5,az,0x9C9C96);
-  iBox('arqueta',1.04,0.05,1.04,ax,0.0,az,0x55595E,{lidOf:'arqueta'});
+  const ax=ARQE.x, az=ARQE.z, yx=ARQE.yt;   // arqueta d'entrada: es construeix més avall, amb les posicions dels tubs
   /* --- Canalització externa i enllaç inferior --- */
   /* RD 346/2011: externa, 4 tubs de Ø63 mm; enllaç inferior, el mateix nombre (Ø40–63 segons els cables: aquí Ø63 per
      l'alimentació de parells, Ø18 mm i radi de corba de 18 cm). Un tub per cable: fibra (2 operadors), parells i reserva.
      Cada cable va per l'eix del seu tub amb el mateix radi de corba (RAL), de manera que no en surt a les cantonades. */
-  const RAL=0.25, ALX=CONF.ext===5?{fo2:-0.14, fo:-0.07, pt:0, res:0.07, res2:0.14}:{fo2:-0.105, fo:-0.035, pt:0.035, res:0.105}, alInf=dx=>[[ax+dx,-0.5,5.0],[ax+dx,-0.5,4.62,RAL]];
+  const RAL=0.25, ALX=CONF.ext===5?{fo2:-0.14, fo:-0.07, pt:0, res:0.07, res2:0.14}:{fo2:-0.105, fo:-0.035, pt:0.035, res:0.105}, alInf=dx=>[[ax+dx,yx,5.0],[ax+dx,yx,4.62,RAL]];
   const alUp=dx=>[[ax+dx,2.55,4.62,RAL],[ax+dx,2.55,-3.48+dx,RAL]];
   for(const dx of Object.values(ALX)){
     /* les boques entren uns 2,5 cm dins de l'arqueta, del registre d'enllaç i del RITI (DINS) */
-    tube('canal_ext',[[ax+dx,-0.5,6.58+DINS],[ax+dx,-0.5,5.0]],0.0315,{mouth:0});
+    tube('canal_ext',[[ax+dx,yx,az-ARQD.w/2+DINS],[ax+dx,yx,5.0]],0.0315,{mouth:0});
     tube('canal_enllac_inf',[...alInf(dx),[ax+dx,0.395+DINS,4.62]],0.0315,{R:RAL, mouth:1});
     tube('canal_enllac_inf',[[ax+dx,0.845-DINS,4.62],...alUp(dx),[3.3,2.55,-3.48+dx]],0.0315,{R:RAL, mouth:2});
   }
   /* PEG: pas a través del fonament */
-  iCyl('peg',0.17,0.42,ax,-0.5,4.9,0xD08A3A,'z');
-  iBox('peg',0.5,0.5,0.03,ax,-0.5,5.12,0xE6B47A,{opacity:0.9});
+  iCyl('peg',0.17,0.42,ax,yx,4.9,0xD08A3A,'z');
+  iBox('peg',0.46,0.4,0.03,ax,yx,5.12,0xE6B47A,{opacity:0.9});
+  buildArqueta(ax,0,az,Object.entries(ALX).map(([k,dx])=>/^res/.test(k)?{x:ax+dx,y:yx}:{x:ax+dx,y:yx,k,tag:{fo:['FIBRA','Operador 1'],fo2:['FIBRA','Operador 2'],pt:['PARELLS','Operador 1']}[k],at:[0,{fo:-0.03,fo2:0.03,pt:0.03}[k]]}));
   /* Registre d'enllaç inferior */
   regBox('reg_enllac_inf',0.5,0.5,0.25,ax,0.62,4.6,C.reg,C.regLid);
   /* Xarxes d'alimentació: un cable per tub (vegeu ALX) */
@@ -757,8 +815,9 @@ function buildICT(){
   for(const [k,el,tail] of [['fo','xal_fo',foTail(0)],['fo2','xal_fo',foTail(1)],['pt','xal_pt',[[2.688,2.05,-4.6],[2.688,1.84,-4.705],[2.688,1.50,-4.705]]]]){
     const dx=ALX[k];
     const x=ax+dx, tx=tail[0][0];
-    cable(`xal_${k}_1`, el, [[x,-0.55,14],[x,-0.55,7.55],[x,-0.75,7.2],[x,-0.75,6.8]], {from:'operador', to:'arqueta'});
-    cable(`xal_${k}_2`, el, [[x,-0.75,6.8],[x,-0.5,6.68],[x,-0.5,5.0]], {from:'arqueta', to:'peg', via:'canal_ext'});
+    const kind=cableKind('xal_'+k), pin=arqPass(x,yx,az,kind,1).p, out=arqPass(x,yx,az,kind,-1).p;
+    cable(`xal_${k}_1`, el, [[x,yx,14],...pin], {from:'operador', to:'arqueta'});
+    cable(`xal_${k}_2`, el, [...out.reverse(),[x,yx,5.0]], {from:'arqueta', to:'peg', via:'canal_ext'});
     cable(`xal_${k}_3`, el, [...alInf(dx),...alUp(dx),[tx,2.55,-3.48+dx],...tail], {from:'peg', to: el==='xal_fo'?'pi_fo':'pi_pt', via:'canal_enllac_inf'});
   }
   /* --- RITI: registres principals i punts d'interconnexió --- */
@@ -1743,6 +1802,7 @@ function ensureVisible(id){
   if(e.fam==='xarxa' && !S.tubesSee){ S.tubesSee=true; ch=true; }
   const outside=['antena','antena_dab','antena_fm','torre','mastil','tirants','lnb','cab_dab','cab_fm','parabola','arqueta','canal_ext','peg','cab_capt','cab_sat','cab_sat2','canal_enllac_sup','reg_enllac_sup','xal_fo','xal_pt','rits'];
   if(S.layers.facana && !outside.includes(id) && !CFG.keepFacade?.(id) && S.mode!=='ict'){ S.layers.facana=false; ch=true; }
+  if(S.mode==='oberta' && (id==='canal_ext'||id==='peg')){ S.mode='transp'; ch=true; }   // són sota el paviment
   if(S.mode==='planta' && !elAllowedByMode(e)){ if(e.floor!=null){ S.floor=e.floor; } else S.mode='oberta'; ch=true; }
   if(S.mode==='habitatge' && !elAllowedByMode(e)){ if(e.unit){ const u=UNIT(e.unit); S.floor=u.f; S.unitSide=u.s; } else if(e.rs && e.floor!=null){ S.floor=e.floor; } else S.mode='oberta'; ch=true; }
   if(e.variant && e.variant!==S.cap) setCap(e.variant);
@@ -1802,7 +1862,8 @@ function pickCandidates(){
     if(!allowed.has(id)) allowed.set(id,innerPickable(id));
     return allowed.get(id);
   });
-  const facade=G.arch.filter(m=>m.visible && m.userData.facade && m.material!==AM.glass && m.material!==AM.glassRail);
+  /* el paviment i el terreny tapen el que hi ha soterrat, menys amb «Transparència» */
+  const facade=G.arch.filter(m=>m.visible && (m.userData.facade || m.userData.ground && S.mode!=='transp') && m.material!==AM.glass && m.material!==AM.glassRail);
   return {items,facade};
 }
 function pickAt(cx,cy,{lookThrough=false,far=Infinity}={}){
@@ -2149,6 +2210,7 @@ function renderLegend(){
 function resetView(){ const v=VIEWS.start(); flyTo(v.p,v.t); }
 function resetAll(){
   exitFlight();   // abans de recol·locar l'ascensor: durant el passeig no es mou de cop
+  meterOpen(false);
   LLUMS.on.clear(); Q.active=false; NAV.stack=[]; pendingView=null; hideLeafChip(); setLiftFloor(0);
   const {reduced,lowq}=S; S=S0(); S.reduced=reduced; S.lowq=lowq; if(sceneReady && CAPBUILT!==S.cap){ clearScope(); withRoot(RITS_ROOT,()=>buildCapVariant(S.cap)); } if(RG.spot) RG.spot.intensity=0;
   applyQuality(); gfxHour(); setSignal(false);
@@ -2164,6 +2226,7 @@ function pathPoint(pts,u){ let d=u*polyLen(pts); for(let i=1;i<pts.length;i++){ 
 function bestView(id){
   if(!sceneReady) return null;
   const fixed=CFG.viewOf?.(id); if(fixed) return fixed;   // vista fixa que dona el model (p. ex. dins d'un registre)
+  if(id==='arqueta'&&S.mode!=='ict'&&S.mode!=='transp'){ const b=elBox(id), k=b&&ARQD.w/0.4; if(b){ const c=b.getCenter(new THREE.Vector3()), y=MODEL==='cases'?KC.yWalk:0; return {p:V(c.x+0.22*k,y+1.25*k,c.z+0.85*k), t:V(c.x,y-0.12*k,c.z-0.04)}; } }   // des del carrer, per veure-hi a dins
   const b=elBox(id)||elBox(id,false); if(!b) return null;
   let c=b.getCenter(new THREE.Vector3()); const sz=b.getSize(new THREE.Vector3());
   let r=Math.max(sz.length()/2,0.08);
@@ -2576,6 +2639,9 @@ const FINISHES={
   asphalt:{size:[1.4,1.4], detail:[6,6,106,106], relief:0.0025, roughness:0.98, tone:31},
   tile:{size:[2.4,2.4], detail:[8,8,45,45], relief:0.0015, roughness:0.46, tone:11, joints:4},
   pavers:{size:[2.4,1.6], detail:[8,8,54,54], relief:0.003, roughness:0.86, tone:18, joints:4},
+  panot:{size:[1.6,1.6], detail:[7,7,230,230], relief:0.0035, roughness:0.9, tone:20, joints:8, n:1024},      // rajola hidràulica de 20 × 20 cm amb flor de quatre pètals
+  vorada:{size:[4,4], detail:[9,9,250,250], relief:0.002, roughness:0.84, tone:24, joints:4, n:512},          // peces de pedra d'1 m
+  asfalt:{size:[1.5,1.5], detail:[5,5,170,170], relief:0.004, roughness:0.97, tone:18, n:512},                // aglomerat amb l'àrid a la vista
   clay:{size:[1.2,0.9], detail:[7,5,46,46], relief:0.0018, roughness:0.79, tone:18},
   grass:{size:[5,5], detail:[14,16,110,112], relief:0.004, roughness:0.99, tone:17},
   hedge:{size:[0.9,0.9], detail:[30,30,84,84], relief:0.03, roughness:0.95, tone:62},
@@ -2585,7 +2651,7 @@ const FINISHES={
 const FINISH_MATS={};
 function surfaceFinish(kind){
   if(FINISH_MATS[kind]) return FINISH_MATS[kind];
-  const {size,detail,relief,roughness,tone,joints}=FINISHES[kind], n=256, mottling=kind==='grass'?0.45:1.3;
+  const {size,detail,relief,roughness,tone,joints,n=256}=FINISHES[kind], mottling=kind==='grass'?0.45:1.3;
   let seed=137;
   const rand=()=>{ seed=(Math.imul(seed,1664525)+1013904223)>>>0; return seed/4294967296; };
   const noise=(nx,ny)=>{ const grid=Float32Array.from({length:nx*ny},rand);
@@ -2601,9 +2667,14 @@ function surfaceFinish(kind){
     if(joints){
       const row=v*joints, col=u*joints+(kind==='pavers'&&Math.floor(row)%2?0.5:0);
       const edge=Math.min(Math.abs(row-Math.round(row)),Math.abs(col-Math.round(col)));
-      const seam=1-THREE.MathUtils.smoothstep(edge,0.003,kind==='tile'?0.012:0.024);
+      const seam=1-THREE.MathUtils.smoothstep(edge,0.003,kind==='tile'?0.012:kind==='vorada'?0.008:0.024);
       shade+=18*(panels[Math.floor(row)*joints+Math.floor(col)%joints]-0.5)-46*seam; depth-=64*seam;
     }
+    if(kind==='panot'){   // solcs de la flor: contorn dels pètals, nervi central i botó
+      const a=2*(u*joints%1)-1, b=2*(v*joints%1)-1, r=Math.hypot(a,b), k=Math.abs(Math.cos(2*Math.atan2(b,a))), q=Math.min(Math.abs(a),Math.abs(b));
+      const e=Math.min(Math.abs(r-(0.24+0.56*Math.pow(k,0.75)-0.07*THREE.MathUtils.smoothstep(k,0.965,1))), r>0.2&&r<0.6?q:9, Math.abs(r-0.15)), g=1-THREE.MathUtils.smoothstep(e,0.018,0.05);
+      shade-=44*g; depth-=70*g; }
+    else if(kind==='asfalt'){ const st=THREE.MathUtils.smoothstep(grain,0.16,0.3), pit=THREE.MathUtils.smoothstep(-grain,0.2,0.34); shade+=-22+34*st*(0.5+0.5*rand())-46*pit; depth+=40*st-60*pit; }
     color[i]=shade; height[i]=depth;
   }
   const texture=(values,srgb)=>{
@@ -2638,7 +2709,7 @@ function archMats(){
   AM.ghost=L(0xF6F3EE,{transparent:true, opacity:0.27, depthWrite:false});   // part alta dels envans
   AM.frame=K(0x3F444A,0.45,0.55); AM.rail=K(0x5B6168,0.38,0.8); AM.stair=L(0xCFCAC2); AM.stairEdge=L(0xB2ABA0); AM.furn=F(0xCBB391,'wood'); AM.furn2=F(0x8FA9C0,'fabric'); AM.furn2b=F(0xB4C7D7,'fabric'); AM.furn3=L(0x6C8C5B,{roughness:0.9});
   AM.hedge=F(0x5F8A4A,'hedge');
-  AM.ground=F(0xB2C59C,'grass'); AM.side=F(0xCFCCC6,'pavers'); AM.street=F(0x8E9196,'asphalt'); AM.soil=F(0x8B6B4A,'asphalt'); AM.found=F(0xB8B2A8,'concrete');
+  AM.ground=F(0xB2C59C,'grass'); AM.side=F(0xA3A09A,'panot'); AM.sideX=F(0xA3A09A,'panot'); AM.terr=F(0xCFCCC6,'pavers'); AM.kerb=F(0xB4B1AA,'vorada'); AM.rig=F(0xC9C7C1,'vorada'); AM.street=F(0x7B7E82,'asfalt'); AM.soil=F(0x8B6B4A,'asphalt'); AM.found=F(0xB8B2A8,'concrete');
   AM.park=F(0x9EA2A6,'concrete'); AM.line=L(0xF4F4F0); AM.lineY=L(0xE8C547); AM.concrete=F(0xB7B5B0,'concrete'); AM.door=F(0x9A7A58,'wood'); AM.doorM=K(0x8E979F,0.5,0.5); AM.liftDoor=K(0xB9C0C6,0.34,0.85);
   AM.car1=L(0x3F6FB5); AM.car2=L(0xB8433A); AM.car3=L(0xD9D9D4); AM.car4=L(0x3E4348); AM.tyre=L(0x222222,{roughness:0.95});
   AM.carV=new THREE.MeshPhysicalMaterial({vertexColors:true, roughness:0.42, metalness:0.12, clearcoat:1, clearcoatRoughness:0.05});   // cotxes (colors per vèrtex)
@@ -2657,7 +2728,7 @@ function archMats(){
   }
   AM.monkiCan=new THREE.MeshStandardMaterial({color:0xffffff, map:canTex, roughness:0.32, metalness:0.28});
   AM.ref=new THREE.LineBasicMaterial({color:0x5D6B7A});
-  AM.list=[AM.hedge,AM.wall,AM.wallIn,AM.facade,AM.facade2,AM.slab,AM.roof,AM.edge,AM.plinth,AM.frame,AM.rail,AM.stair,AM.stairEdge,AM.furn,AM.furn2,AM.furn2b,AM.furn3,AM.found,AM.park,AM.concrete,AM.door,AM.doorM,AM.liftDoor,AM.shop,AM.shelf,AM.tile,AM.lobby,AM.shopFloor,AM.car1,AM.car2,AM.car3,AM.car4,AM.tyre,AM.carV,AM.line,AM.lineY,AM.awning,AM.fridgeLight,AM.monkiCan];
+  AM.list=[AM.sideX,AM.hedge,AM.wall,AM.wallIn,AM.facade,AM.facade2,AM.slab,AM.roof,AM.edge,AM.plinth,AM.frame,AM.rail,AM.stair,AM.stairEdge,AM.furn,AM.furn2,AM.furn2b,AM.furn3,AM.found,AM.park,AM.concrete,AM.door,AM.doorM,AM.liftDoor,AM.shop,AM.shelf,AM.tile,AM.lobby,AM.shopFloor,AM.car1,AM.car2,AM.car3,AM.car4,AM.tyre,AM.carV,AM.line,AM.lineY,AM.awning,AM.fridgeLight,AM.monkiCan];
 }
 
 /* ---------- cua de caixes d'arquitectura: es fusionen per material i etiquetes ---------- */
@@ -2985,19 +3056,29 @@ function buildArchitecture(){
   flushArch();
 }
 
+const STREET_TREES=[-21,-13.4,18.6,27];
+/* vorada de pedra i rigola entre la vorera i la calçada */
+function streetEdge(x0,x1,Gd){ const X={...Gd,exact:true}; aBoxB(x0,x1,-0.32,0.002,8.35,8.5,AM.kerb,X); aBoxB(x0,x1,-0.17,-0.157,8.5,8.8,AM.rig,X); }
 function buildGround(){
   const Gd={ground:true, floor:0};
   // terreny (amb buits per a l'edifici i la rampa)
   aBoxB(-30,BLD.x0,-0.32,-0.16,-40,5,AM.ground,Gd); aBoxB(BLD.bas.x1,30,-0.32,-0.16,-40,5,AM.ground,Gd);
   aBoxB(BLD.x0,BLD.bas.x1,-0.32,-0.16,-40,BLD.z0,AM.ground,Gd); aBoxB(BLD.x1,BLD.bas.x1,-0.32,-0.16,BLD.z0,-12,AM.ground,Gd);
   aBoxB(-30,30,-0.32,-0.16,8.5,30,AM.street,Gd);
-  // vorera (z 5..8.5) amb obertura sobre l'arqueta i la canalització externa (x 3.6..5.4, z 5..7.9)
-  aBoxB(-30,3.55,-0.16,0,5,8.5,AM.side,Gd); aBoxB(5.45,30,-0.16,0,5,8.5,AM.side,Gd);
-  aBoxB(3.55,5.45,-0.16,0,7.95,8.5,AM.side,Gd);
-  aBoxB(3.6,5.4,-1.0,-0.95,5,7.9,AM.soil,Gd);
-  aBoxB(3.55,3.6,-1.0,0,5,7.9,AM.soil,Gd); aBoxB(5.4,5.45,-1.0,0,5,7.9,AM.soil,Gd); aBoxB(3.55,5.45,-1.0,0,7.9,7.95,AM.soil,Gd);
-  // gual del garatge a la vorera
-  aBoxB(BLD.bas.ramp.x0,BLD.bas.ramp.x1,-0.02,0.005,5.0,8.5,AM.lineY,Gd);
+  /* vorera de panot (z 5..8,35) i vorada. Sobre la canalització externa, el tram de paviment i la rasa tenen material propi:
+     tapats, no es veu res de sota; amb «Transparència», es veuen els tubs dins de la rasa */
+  const R=BLD.bas.ramp, X={...Gd,exact:true}, ex=ARQE.x, ez=ARQE.z, H=ARQD.half, x0=ex-0.9, x1=ex+0.9, zk=8.35, yl=arqFloor(0)-0.18;
+  aBoxB(-30,x0,-0.16,0,5,zk,AM.side,X); aBoxB(x1,R.x0,-0.16,0,5,zk,AM.side,X); aBoxB(R.x1,30,-0.16,0,5,zk,AM.side,X);
+  aBoxB(x0,x1,-0.16,0,5,ez-H,AM.sideX,X); aBoxB(x0,x1,-0.16,0,ez+H,zk,AM.sideX,X); aBoxB(x0,ex-H,-0.16,0,ez-H,ez+H,AM.sideX,X); aBoxB(ex+H,x1,-0.16,0,ez-H,ez+H,AM.sideX,X);
+  aBoxB(x0,x1,yl-0.05,yl-0.01,5,zk,AM.soil,Gd);
+  aBoxB(x0-0.05,x0-0.01,yl,-0.17,5,zk,AM.soil,Gd); aBoxB(x1+0.01,x1+0.05,yl,-0.17,5,zk,AM.soil,Gd); aBoxB(x0,x1,yl,-0.17,zk+0.01,zk+0.05,AM.soil,Gd);
+  streetEdge(-30,R.x0,Gd); streetEdge(R.x1,30,Gd);
+  // gual del garatge: llambordes de pedra, vorada inclinada i línia groga a la calçada
+  aBoxB(R.x0,R.x1,-0.16,0,5,7.9,AM.kerb,X);
+  { const g=new THREE.BoxGeometry(R.x1-R.x0,0.16,0.6), p=g.attributes.position; for(let i=0;i<p.count;i++) if(p.getY(i)>0&&p.getZ(i)>0) p.setY(i,-0.055); g.translate((R.x0+R.x1)/2,-0.08,8.2); g.computeVertexNormals(); aGeo(g,AM.kerb,Gd); }
+  aBoxB(R.x0,R.x1,-0.17,-0.157,8.5,8.8,AM.rig,X); aBoxB(R.x0,R.x1,-0.17,-0.152,8.82,8.94,AM.lineY,X);
+  // escocells dels arbres del carrer
+  for(const x of STREET_TREES){ for(const [a,b,c,d] of [[-0.5,0.5,-0.5,-0.44],[-0.5,0.5,0.44,0.5],[-0.5,-0.44,-0.44,0.44],[0.44,0.5,-0.44,0.44]]) aBoxB(x+a,x+b,-0.02,0.006,7.6+c,7.6+d,AM.kerb,X); aBoxB(x-0.44,x+0.44,-0.02,0.003,7.16,8.04,AM.soil,X); }
 }
 
 /* ---------- PAISATGE DE FONS ----------
@@ -3010,15 +3091,15 @@ function buildLandscape(){
   // plana al voltant del terreny i carrer allargat a banda i banda
   aBoxB(-F,F,-0.32,-0.16,-F,-40,AM.ground,Gd); aBoxB(-F,F,-0.32,-0.16,30,F,AM.ground,Gd);
   aBoxB(-F,-30,-0.32,-0.16,-40,5,AM.ground,Gd); aBoxB(30,F,-0.32,-0.16,-40,5,AM.ground,Gd);
-  for(const s of [-1,1]) aBoxB(s*30,s*F,-0.16,0,5,8.5,AM.side,Gd);
+  for(const s of [-1,1]){ aBoxB(s*30,s*F,-0.16,0,5,8.35,AM.side,{...Gd,exact:true}); streetEdge(Math.min(s*30,s*F),Math.max(s*30,s*F),Gd); }
   aBoxB(-F,-30,-0.32,-0.16,8.5,30,AM.street,Gd); aBoxB(30,F,-0.32,-0.16,8.5,30,AM.street,Gd);
   // vorera i parc de l'altra banda, línies de la calçada
-  aBoxB(-F,F,-0.16,-0.02,22,25,AM.side,Gd); aBoxB(-F,F,-0.16,-0.06,25,30.2,AM.ground,Gd);
+  aBoxB(-F,F,-0.16,-0.02,22.15,25,AM.side,{...Gd,exact:true}); aBoxB(-F,F,-0.2,-0.018,22,22.15,AM.kerb,{...Gd,exact:true}); aBoxB(-F,F,-0.17,-0.157,21.7,22,AM.rig,{...Gd,exact:true}); aBoxB(-F,F,-0.16,-0.06,25,30.2,AM.ground,Gd);
   for(let x=-180;x<180;x+=5) aBoxB(x,x+2.6,-0.16,-0.150,15.6,15.75,AM.line,Gd);
   for(const z of [10.9,19.6]) for(let x=-60;x<60;x+=5.5) if(!(z<12&&x>2&&x<17)) aBoxB(x,x+0.1,-0.16,-0.151,z<12?8.6:19.6,z<12?10.9:21.9,AM.line,Gd);
   for(const [x,z,d,t,m] of [[-20.0,9.75,'+x','a4',AM.car4],[-14.5,9.75,'+x','corolla',AM.car3],[20.4,9.75,'+x','rav4',AM.car2],[-25.6,20.75,'-x','tesla',AM.car1],[-3.6,20.75,'-x','a4',AM.car3],[12.9,20.75,'-x','corolla',AM.car1]]) carModel(x,-0.16,z,d,t,m,Gd);
   flushArch();
-  for(const [x,z,h] of [[-21,7.6,6.2],[-13.4,7.6,5.6],[18.6,7.6,5.8],[27,7.6,6.4],[-26,24,6.4],[-14,24,6],[4,24,5.6],[20,24,6.4],[33,24,6],[-17.5,-6,7.4],[-19,-15,8.4],[-15.5,-22,7],[20.5,-3,7],[22.5,-13,8.2],[18.4,-26,7.6],[-4,-29,8.4],[6,-33,7.4],[-24,-30,8.6],[27,-28,8.2],[-28,-4,7.8],[29,-6,7.4]]) plantTree(x,-0.16+(z>22?0.1:z>5?0.16:0),z,h);
+  for(const [x,z,h] of [...STREET_TREES.map((x,i)=>[x,7.6,[6.2,5.6,5.8,6.4][i]]),[-26,24,6.4],[-14,24,6],[4,24,5.6],[20,24,6.4],[33,24,6],[-17.5,-6,7.4],[-19,-15,8.4],[-15.5,-22,7],[20.5,-3,7],[22.5,-13,8.2],[18.4,-26,7.6],[-4,-29,8.4],[6,-33,7.4],[-24,-30,8.6],[27,-28,8.2],[-28,-4,7.8],[29,-6,7.4]]) plantTree(x,-0.16+(z>22?0.1:z>5?0.16:0),z,h);
   entornBuild({zones:[[-24,BLD.x0-0.05,-26,4.9,-0.16],[BLD.bas.x1+0.1,24,-26,4.9,-0.16],[BLD.x0,BLD.bas.x1,-30,-22.3,-0.16],[-24,24,25.1,29.5,-0.06]], dens:26, avoid:(x,z)=>(z>1&&z<34)||(Math.abs(x)<34&&Math.abs(z+6)<40),
     lamps:[[-35,-21,-7,7,21,35],8.15,8.9,5.3,0], floorY:-3.4});
 }
@@ -3161,7 +3242,7 @@ function buildResidentialFloor(f){
 function buildTerrace(f, s){
   const u={f,s}, y=yb(f), H=BLD.H, o={floor:f}, on=Object.assign({noColl:true},o), B=UWB(u), X=x=>mx(u,x), Z=z=>mz(u,z), xs=XS(u), sz=SZ(u);
   const next={A:'D',D:'A',B:'C',C:'B'}[s], xe=-BLD.x1, home=SIDES.includes(next), z0=home?-4.97:-5, F={floor:f, facade:true, fside:ZM(u)?'back':'front'};
-  B(xe+0.02,-2.23,y,y+0.012,z0,4.98,AM.side,o);                                                // paviment
+  B(xe+0.02,-2.23,y,y+0.012,z0,4.98,AM.terr,o);                                                // paviment
   const door=[[-3.4,-2.5,0,2.1,'door']];
   wallOps(B,'z',-5,5,-2.2,-2,y,y+H,door,AM.wall,o); wallOps(B,'z',-5,5,-2.23,-2.2,y,y+H,door,AM.facade,o);   // paret del distribuïdor i de l'escala
   if(home) B(xe,-2.23,y,y+H,-5,-4.97,AM.facade,o);                                           // acabat exterior de la mitgera

@@ -73,7 +73,7 @@ if (EL.canal_enllac_sup) EL.canal_enllac_sup.where=EL.canal_enllac_sup.where.rep
 /* ---------------- entrada dels operadors ---------------- */
 Object.assign(EL.arqueta, {where:"A la vorera, davant del RITU."});
 Object.assign(EL.canal_ext, {what:"Són els tubs soterrats que van des de l'arqueta d'entrada fins al punt d'entrada general, al mur del soterrani.",
-  where:"Sota la vorera i el jardí comú, entre l'arqueta d'entrada i el mur del soterrani (es veuen amb «Només ICT»).",
+  where:"Sota la vorera i el jardí comú, entre l'arqueta d'entrada i el mur del soterrani (es veuen amb «Transparència» o «Només ICT»).",
   connects:"Allotja els cables d'alimentació de fibra i de parells. Connecta l'arqueta d'entrada amb el punt d'entrada general."});
 Object.assign(EL.peg, {what:"És el passamurs per on la canalització externa travessa el mur del soterrani i entra a la zona comuna del conjunt.",
   where:"Mur de davant del soterrani, sota el RITU, just per sota del sostre.", floor:-1,

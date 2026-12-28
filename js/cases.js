@@ -79,10 +79,10 @@ function casesMats(){
     stone:F(0xB4AA9B,'concrete'), roofT:F(0xB4593A,'clay'), roofD:F(0x9C4A31,'clay'), ridge:F(0x8E4430,'clay'), fascia:L(0xF2EEE6),
     shut:F(0x58775A,'wood'), shut2:F(0x7A5A3E,'wood'), sill:L(0xD9D3C7), lamp:L(0xFFF3C4,{emissive:0x8A7A40}),
     lawn:F(0xA8C487,'grass'), lawn2:F(0x9BBB7C,'grass'), hedge:F(0x5F8A4A,'hedge'), tree:L(0x6E9A52), trunk:L(0x6B4F36), pave:F(0xD7D0C2,'pavers'), gravel:F(0xC9C3B6,'asphalt'),
-    asph:F(0x6A6D72,'asphalt'), kerb:F(0xBEBAB2,'concrete'), soilT:F(0x6E4F35,'asphalt'), wood:F(0xA77D55,'wood'), metal:archMetal(0x55595E,0.45,0.7), glassD:archGlass(0x4C6070,0.5),
+    asph:F(0x707377,'asfalt'), kerb:F(0xB4B1AA,'vorada'), soilT:F(0x6E4F35,'asphalt'), wood:F(0xA77D55,'wood'), metal:archMetal(0x55595E,0.45,0.7), glassD:archGlass(0x4C6070,0.5),
     pool:F(0xA9DDE4,'tile'), water:L(0x2E9DB8,{transparent:true, opacity:0.58, depthWrite:false, roughness:0.05, envMapIntensity:1.3}), neon:L(0xF7FAFF,{emissive:0x9AA3AA}), red:L(0xC23B2E), car5:L(0x2F6E5E), car6:L(0xE1D7C2)
   });
-  AM.list.push(AM.soil, AM.ground, AM.side, AM.street, AM.lawn, AM.lawn2, AM.gravel, AM.asph, AM.kerb, AM.glassD, ...AM.rend, AM.stone, AM.roofT, AM.roofD, AM.ridge, AM.fascia, AM.shut, AM.shut2, AM.sill, AM.lamp, AM.hedge, AM.tree, AM.trunk,
+  AM.list.push(AM.soil, AM.ground, AM.side, AM.rig, AM.street, AM.lawn, AM.lawn2, AM.gravel, AM.asph, AM.kerb, AM.glassD, ...AM.rend, AM.stone, AM.roofT, AM.roofD, AM.ridge, AM.fascia, AM.shut, AM.shut2, AM.sill, AM.lamp, AM.hedge, AM.tree, AM.trunk,
     AM.pave, AM.wood, AM.metal, AM.pool, AM.water, AM.neon, AM.red, AM.car5, AM.car6, AM.soilT);
 }
 
@@ -117,11 +117,11 @@ function terrainStrips(){
 function buildTerrain(){
   const Gd={ground:true, floor:0}, F=320, B=KC.bas, R=KC.ramp, x1=KC.xc, yL=KC.yLow, rx0=R.x0-0.3, rx1=R.x1+0.3, AQ=ARQ;
   const soil=(x0,x1,z0,z1,yTop)=>{ if(yTop-0.45>yL) aBoxB(x0,x1,yL,yTop-0.45,z0,z1,AM.soil,Gd); aBoxB(x0,x1,yTop-0.45,yTop,z0,z1,AM.soilT,Gd); };
-  const holes=[[rx0,rx1,B.z1,R.z1],[AQ.x-0.52,AQ.x+0.52,AQ.z-0.52,AQ.z+0.52]];
+  const holes=[[rx0,rx1,B.z1,R.z1],[AQ.x-ARQD.half,AQ.x+ARQD.half,AQ.z-ARQD.half,AQ.z+ARQD.half]];
   for(const [z0,z1,top,m] of terrainStrips()){
     if(z1<=B.z0 || z0>=B.z1){            // fora del soterrani: tota l'amplada, menys la rampa i l'arqueta
       const thick = m===AM.asph || m===AM.side ? 0.12 : 0.04;
-      for(const [a,b,c,d] of rectMinus(-F,x1,z0,z1,holes)){ aBoxB(a,b,top-thick,top,c,d,m,Gd); soil(a,b,c,d,top-thick); }
+      for(const [a,b,c,d] of rectMinus(-F,x1,z0,z1,holes)){ aBoxB(a,b,top-thick,top,c,d,m,m===AM.side?{...Gd,exact:true}:Gd); soil(a,b,c,d,top-thick); }
     }
   }
   /* sobre el soterrani: camp de l'esquerra de la rampa; sota: terra fins a la cota yLow */
@@ -344,6 +344,7 @@ function tree(x, z, k){ plantTree(x,KC.yLawn,z,k*5.2); }   // js/entorn.js
 function buildStreet(){
   const g={ground:true, floor:0}, x1=KC.xc;
   for(const z of [KC.road[0],KC.road[1]]) aBoxB(-320,x1,KC.yRoad,KC.yWalk+0.01,z-0.12,z+0.12,AM.kerb,g);
+  for(const [a,b] of [[KC.road[0]+0.12,KC.road[0]+0.42],[KC.road[1]-0.42,KC.road[1]-0.12]]) aBoxB(-320,x1,KC.yRoad,KC.yRoad+0.012,a,b,AM.rig,g);   // rigola
   for(let x=x1-4; x>-300; x-=6) aBoxB(x,x+3,KC.yRoad,KC.yRoad+0.01,9.95,10.05,AM.line,g);
   for(const x of [-13,-1,15]){ aBoxB(x-0.6,x+0.6,KC.yWalk,KC.yWalk+0.03,4.9,6.1,AM.soilT,g); tree(x,5.5,0.8,g); }
   carModel(-9.0,KC.yRoad,8.1,'+x','rav4',AM.car2,g); carModel(3.5,KC.yRoad,8.1,'+x','a4',AM.car5,g); carModel(17.0,KC.yRoad,11.9,'-x','tesla',AM.car3,g);
@@ -431,15 +432,12 @@ function buildTowerBase(){
 const ENL=[{k:'fo',y:-0.45},{k:'fo2',y:-0.52},{k:'pt',y:-0.59},{k:'res',y:-0.66}];
 function buildEntryC(){
   const ax=ARQ.x, az=ARQ.z, y0=KC.yWalk, RAL=0.25, R0=0.0315;
-  iBox('arqueta',1.0,0.06,1.0,ax,y0-0.92,az,0x8A8A85);
-  iBox('arqueta',1.0,0.86,0.08,ax,y0-0.5,az-0.46,0x9C9C96); iBox('arqueta',1.0,0.86,0.08,ax,y0-0.5,az+0.46,0x9C9C96);
-  iBox('arqueta',0.08,0.86,1.0,ax-0.46,y0-0.5,az,0x9C9C96); iBox('arqueta',0.08,0.86,1.0,ax+0.46,y0-0.5,az,0x9C9C96);
-  iBox('arqueta',1.04,0.05,1.04,ax,y0,az,0x55595E,{lidOf:'arqueta'});
+  buildArqueta(ax,y0,az,ENL.map(t=>t.k==='res'?{x:ax,y:t.y}:{x:ax,y:t.y,k:t.k,tag:{fo:['FIBRA','Operador 1'],fo2:['FIBRA','Operador 2'],pt:['PARELLS','Operador 1']}[t.k],at:{fo:[0.027,-0.05],fo2:[-0.029,0],pt:[0.027,0.05]}[t.k]}));
   /* PEG: passamurs al mur de davant del soterrani, amb placa */
   iBox('peg',0.24,0.36,0.32,ax,-0.555,-0.05,0xD08A3A); iBox('peg',0.4,0.5,0.03,ax,-0.555,0.115,0xE6B47A,{opacity:0.9});
   const riseZ=k=>RITI.z-(1.445+0.07*k), yReg=0.25;
   ENL.forEach((t,k)=>{
-    tube('canal_ext',[[ax,t.y,az-0.42],[ax,t.y,0.11]],R0,{mouth:0});
+    tube('canal_ext',[[ax,t.y,az-ARQD.w/2+DINS],[ax,t.y,0.11]],R0,{mouth:0});
     tube('canal_enllac_inf',[[ax,t.y,0.09],[ax,t.y,riseZ(k)],[ax,yReg,riseZ(k)]],R0,{R:RAL, mouth:1});
   });
   /* xarxes d'alimentació: de la calçada a l'arqueta, pels tubs i, des del registre d'enllaç, fins a les CTO i la regleta */
@@ -448,9 +446,9 @@ function buildEntryC(){
                fo2:[[1.515,0.70,-4.69],[1.515,g1[1],-4.66],[g1[0]-0.002,g1[1],g1[2]]],
                pt:[[1.585,0.80,-4.70],[2.688,0.80,-4.705],[2.688,1.50,-4.705]]};
   ENL.forEach((t,k)=>{ if(!tails[t.k]) return;
-    const el=t.k==='pt'?'xal_pt':'xal_fo', x=ax+(k-1.5)*0.03, tl=tails[t.k].map(p=>A3(ritiW(...p)));
-    cable(`xal_${t.k}_1`,el,[[x,-0.8,13.4],[x,-0.8,az+0.75],[ax,-0.8,az+0.42],[ax,t.y,az+0.2],[ax,t.y,az-0.2]],{from:'operador', to:'arqueta'});
-    cable(`xal_${t.k}_2`,el,[[ax,t.y,az-0.2],[ax,t.y,0.1]],{from:'arqueta', to:'peg', via:'canal_ext'});
+    const el=t.k==='pt'?'xal_pt':'xal_fo', kind=cableKind('xal_'+t.k), zo=az+ARQD.w/2+ARQD.t+0.25, tl=tails[t.k].map(p=>A3(ritiW(...p)));
+    cable(`xal_${t.k}_1`,el,[[ax,t.y-0.3,13.4],[ax,t.y-0.3,zo+0.55],[ax,t.y,zo+0.15],...arqPass(ax,t.y,az,kind,1).p],{from:'operador', to:'arqueta'});
+    cable(`xal_${t.k}_2`,el,[...arqPass(ax,t.y,az,kind,-1).p.reverse(),[ax,t.y,0.1]],{from:'arqueta', to:'peg', via:'canal_ext'});
     cable(`xal_${t.k}_3`,el,[[ax,t.y,0.1],[ax,t.y,riseZ(k),RAL],[ax,yReg,riseZ(k),RAL],...tl],{from:'peg', to:el==='xal_fo'?'pi_fo':'pi_pt', via:'canal_enllac_inf', R:CBL[el==='xal_fo'?'foAlim':'ptAlim'].rb});
   });
 }
@@ -680,7 +678,7 @@ function setView(name, opt={}){
 const casaAt=(x,z)=>UNITS.find(u=>{ const [a,b]=houseX(u); return x>a&&x<b; });
 WALK_SITE={
   start:[19.2,6.1,-0.22], area:{x0:-30,x1:38,z0:-22,z1:20}, ramp:{...KC.ramp,y0:KC.bas.y,y1:KC.yWalk}, riti:()=>RITI_ROOT.matrixWorld,
-  own:()=>[walkBox(ARQ.x-0.56,ARQ.x+0.56,KC.yWalk-0.1,KC.yWalk,ARQ.z-0.56,ARQ.z+0.56),                                   // sobre l'arqueta
+  own:()=>[walkBox(ARQ.x-ARQD.half,ARQ.x+ARQD.half,KC.yWalk-0.1,KC.yWalk,ARQ.z-ARQD.half,ARQ.z+ARQD.half),                                   // sobre l'arqueta
     ...Object.values(POOLS).map(([a,b,c,d])=>walkBox(a+0.05,b-0.05,POOL.low,2,c+0.05,d-0.05))],                          // no s'entra a l'aigua
   where(){
     const {x,y,z}=WALK.pos, R=KC.ramp, u=casaAt(x,z), rit=x>RITU.x+2.4&&x<RITU.x+4.9&&z>RITU.z-0.4&&z<RITU.z+3.4;

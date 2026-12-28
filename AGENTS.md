@@ -179,6 +179,8 @@ Bloque «RENDIMENT» antes de `loop()` en `js/app.js`:
 | Red interior (tubos, cables y registros de paso `rpas_*` datos y fibra, `rpc1_*` RTV, `rpc2_*` TBA) | `CXR`, `cxRoute()`, `cxCheck()`, `buildBranchTube()`, `buildCoaxBranch()`, `buildCoaxRegs()` (`js/coaxial.js`); cables de datos y fibra en `buildInterior()`; mediera y tabiques: `partyWall()`, `buildPartitions()` |
 | RITS (recinto, entrada, cabecera) | `buildRITSRoom()`, `buildRITSEntry()`, `buildCapVariant(v)` (variante `'A'` central programable / `'B'` monocanales T12), `buildMix740710()` |
 | Derivadores de RTV (registros secundarios) | `TAPF` (pérdida por planta, en el bloque de datos), `DER`, `DPX`, `DERPORT`, bucle de registros secundarios en `buildICT()` |
+| Arqueta de entrada practicable (los dos modelos; medidas según `CONF.N`) | `ARQD`, `ARQE` (edificio), `ARQ` (casas), `buildArqueta()`, `arqPass()` (cables por dentro); hoja `lid:arqueta` |
+| Calle: acera de panot, bordillo, rigola y vado | `buildGround()`, `streetEdge()`, acabados `panot`, `vorada` y `asfalt` de `FINISHES`; `AM.sideX` es el tramo sobre la canalización externa, el único que se transparenta en el edificio |
 | Locales y oficinas de la planta baja | `LOCS`, `buildGroundFloor()` (`js/app.js`), `SHOPS`, `buildOffice()` (`js/locals.js`) |
 | Mánega de pares (50 en las casas; según `CONF.pt` en el edificio) y sangrado | `PT50`, `buildPairRiser()`, `pairWindow()`, `PAIRC` |
 | Conectores F y cargas | `fFemale()`, `fMale()`, `coaxPlug()` (modelo 417101), `fLoad()` (modelo 4061) |

@@ -10,7 +10,7 @@
    ===================================================================== */
 const WALK_R=0.21, WALK_STEP=0.30;       // radi del cos i esglaó màxim que es puja sense saltar (m)
 const WALK={H:1.75, eye:1.64, HC:1.12, eyeC:1.0, v:1.9, run:4.4, slow:0.9,   // alçades dret i ajupit; velocitats (m/s)
-  pos:V(0,0,0), vel:V(0,0,0), vy:0, eyeY:0, low:0, phase:0, amp:0, fov:66, grid:null, big:null, doors:null, cover:null, ghost:new Set(), stop:0, done:new Set(), hudT:0};
+  pos:V(0,0,0), vel:V(0,0,0), vy:0, eyeY:0, low:0, phase:0, amp:0, fov:66, grid:null, big:null, doors:null, ghost:new Set(), stop:0, done:new Set(), hudT:0};
 const WALK_REACH=2.5;                     // distància màxima per obrir o prémer (m)
 
 /* ---------- col·lisions ---------- */
@@ -158,15 +158,13 @@ function enableWalk(){
   S.layers.facana=S.layers.estructura=true; WALK.mode='oberta'; setMode('oberta',true);
   if(S.cut){ WALK.cut=true; S.cut=false; syncControls(); applyVisibility(); }   // cases: a peu, el terreny és sencer
   walkInit();
-  if(!WALK.cover){ scene.add(WALK.cover=new THREE.Group()); WALK_SITE.cover?.(WALK.cover); }
-  WALK.cover.visible=true;
   camera.fov=WALK.fov; camera.updateProjectionMatrix();
   FLIGHT.walk=WALK; walkPlace(); enableFlight(); walkPlace();
   WALK.done.clear(); $('#walkHUD').hidden=false; $('#btnWalk').setAttribute('aria-pressed','true'); walkHud(9); gfxShadowsDirty();
 }
 function walkExit(){                       // ho crida exitFlight()
   if(!FLIGHT.walk) return; FLIGHT.walk=null; if(WALK.op!==undefined&&S.mode==='transp') S.transp=WALK.op; WALK.op=undefined; FLIGHT.angles.z=0;
-  camera.fov=42; camera.updateProjectionMatrix(); WALK.cover.visible=false;
+  camera.fov=42; camera.updateProjectionMatrix();
   $('#walkHUD').hidden=true; $('#btnWalk').setAttribute('aria-pressed','false'); if(LIFT.cab) liftPadSync();
   if(WALK.cut){ WALK.cut=false; S.cut=true; syncControls(); applyVisibility(); }
 }
@@ -177,9 +175,7 @@ function walkExit(){                       // ho crida exitFlight()
 let WALK_SITE={
   start:[3.05,9.2,0], area:{x0:-27,x1:27,z0:-36,z1:20}, ramp:{...BLD.bas.ramp,y0:-3,y1:0}, riti:()=>new THREE.Matrix4(),
   own:()=>[walkBox(-0.46,-0.34,0,2.8,-4.75,-2.4),walkBox(3.34,3.46,0,2.8,-4.75,-2.4),   // RITI
-    walkBox(3.5,5.5,-0.3,0,4.99,8.0)],                                                  // tapa de la rasa de la vorera
-  cover(g){ const add=(w,h,d,x,y,z,m)=>{ const me=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),m); me.position.set(x,y,z); g.add(me); };   // vidre trepitjable sobre la rasa oberta de la vorera
-    add(1.94,0.03,2.98,4.5,-0.012,6.49,AM.glass); for(const x of [3.53,5.47]) add(0.05,0.035,2.98,x,-0.012,6.49,AM.frame); for(const z of [5.03,6.49,7.96]) add(1.94,0.035,0.05,4.5,-0.012,z,AM.frame); },
+    walkBox(ARQE.x-ARQD.half,ARQE.x+ARQD.half,-0.3,0,ARQE.z-ARQD.half,ARQE.z+ARQD.half)],   // sobre l'arqueta
   where(){ const p=this.place(); return [p==='Carrer'?'Exterior':FLOORNAME(walkFloor()),p]; },
   place(){
   const {x,y,z}=WALK.pos, f=walkFloor(), inX=x>BLD.x0&&x<BLD.x1&&z>BLD.z0&&z<BLD.z1, S0=BLD.stair, core=x>-2.1&&x<2.1;
@@ -197,7 +193,7 @@ let WALK_SITE={
 },
   /* recorregut del senyal: cada parada es marca quan s'hi arriba i, si té porta o tapa, s'obre */
   route(){ const u=UNITS.find(u=>u.f===1&&u.s==='A')||UNITS[0], y=yb(u.f), r=u.id; return [
-  {id:'arqueta', t:'Arqueta d\'entrada', p:[4.5,0,7]}, {id:'riti', t:'RITI', p:[1.5,0,-3.4], r:1.9},
+  {id:'arqueta', t:'Arqueta d\'entrada', p:[ARQE.x,0,ARQE.z]}, {id:'riti', t:'RITI', p:[1.5,0,-3.4], r:1.9},
   {id:`rs_${u.f}`, t:`Registre secundari (${FLOORNAME(u.f).toLowerCase()})`, p:[0.95,y,-4.3]}, {id:`rtr_${r}`, t:`Registre de terminació de xarxa (${r})`, p:[mx(u,-3.2),y,mz(u,-4.5)]},
   {id:`bat_fo_sala_${r}`, t:`Presa de fibra de la sala (${r})`, p:[mx(u,-3.36),y,mz(u,-1.0)]},
   {id:'rits', t:'RITS (coberta)', p:[1.5,yb(ROOF),-3.6], r:1.9}, {id:'torre', t:'Antenes', p:[-4.6,yb(ROOF),-3.5], r:2.6}]; }
